@@ -1,0 +1,834 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AC MANAGER — Tactical & Club Edition</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Orbitron:wght@600;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    /* =====================================================================
+       DESIGN SYSTEM CONGELADO — AC MANAGER BETA v0.1
+       Não altere estes tokens sem aprovação expressa do criador.
+       ===================================================================== */
+    :root {
+      --ac-bg-deep: #04101f;
+      --ac-bg-mid: #07192f;
+      --ac-bg-top: #0b2545;
+      --ac-panel-bg: rgba(10, 32, 62, 0.9);
+      --ac-panel-border: rgba(56, 189, 248, 0.35);
+      --ac-accent-cyan: #22d3ee;
+      --ac-accent-gold: #fde047;
+      --ac-text-main: #f1f5f9;
+      --ac-radius-lg: 16px;
+      --ac-radius-md: 12px;
+    }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background:
+        linear-gradient(rgba(14, 165, 233, 0.05) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(14, 165, 233, 0.05) 1px, transparent 1px),
+        radial-gradient(circle at 20% 10%, var(--ac-bg-top) 0%, var(--ac-bg-mid) 52%, var(--ac-bg-deep) 100%);
+      background-size: 40px 40px, 40px 40px, 100% 100%;
+      color: var(--ac-text-main);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+    .font-hud {
+      font-family: 'Orbitron', 'Inter', sans-serif;
+      letter-spacing: 0.04em;
+    }
+    .font-mono-num { font-variant-numeric: tabular-nums; }
+    .panel-blue {
+      background: var(--ac-panel-bg);
+      border: 1px solid var(--ac-panel-border);
+      box-shadow: 0 18px 45px rgba(0, 0, 0, 0.45);
+      backdrop-filter: blur(10px);
+    }
+    .subpanel-blue {
+      background: rgba(7, 25, 49, 0.85);
+      border: 1px solid rgba(56, 189, 248, 0.25);
+    }
+    .btn-cyan {
+      background: linear-gradient(135deg, #22d3ee 0%, #06b6d4 55%, #0284c7 100%);
+      color: #031526;
+      box-shadow: 0 0 22px rgba(34, 211, 238, 0.35);
+      transition: all 0.16s ease;
+    }
+    .btn-cyan:hover { filter: brightness(1.08); transform: translateY(-1px); }
+    .btn-gold {
+      background: linear-gradient(135deg, #635f43 0%, #4b4931 100%);
+      border: 1px solid rgba(250, 204, 21, 0.65);
+      color: #fde047;
+      transition: all 0.16s ease;
+    }
+    .btn-gold:hover { filter: brightness(1.12); transform: translateY(-1px); }
+    .menu-item-active {
+      background: linear-gradient(90deg, #0ea5e9 0%, #1d4ed8 100%);
+      border: 1px solid rgba(125, 211, 252, 0.7);
+      box-shadow: 0 0 18px rgba(14, 165, 233, 0.4);
+      color: #ffffff;
+    }
+    .locker-bg {
+      background:
+        radial-gradient(circle at 50% 45%, rgba(6, 182, 212, 0.22), transparent 55%),
+        linear-gradient(180deg, rgba(6, 18, 36, 0.78), rgba(4, 12, 24, 0.88)),
+        repeating-linear-gradient(90deg, #0b1628 0px, #0b1628 120px, #0f1f38 120px, #0f1f38 124px);
+    }
+    .pitch-horiz {
+      background: repeating-linear-gradient(
+        90deg,
+        #16a34a 0px,
+        #16a34a 36px,
+        #15803d 36px,
+        #15803d 72px
+      );
+      position: relative;
+      border: 3px solid rgba(255, 255, 255, 0.75);
+    }
+  </style>
+</head>
+<body class="antialiased">
+  <div id="app" class="min-h-screen w-full"></div>
+  <div id="modal-root" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4"></div>
+  <div id="toast-root" class="fixed bottom-4 right-4 z-[60] flex flex-col gap-2 pointer-events-none"></div>
+
+  <script>
+    // --- Utilitários ---
+    const randInt = (a, b) => Math.floor(Math.random() * (b - a + 1)) + a;
+    const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
+    const formatAC = (v) => `AC$ ${Number(v || 0).toLocaleString('pt-BR')}`;
+    const esc = (s) => String(s || '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+
+    const SFX = {
+      on: true,
+      ctx: null,
+      beep(f = 560, d = 0.05) {
+        if (!this.on) return;
+        try {
+          if (!this.ctx) this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+          const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+          o.frequency.value = f; g.gain.value = 0.03;
+          o.connect(g); g.connect(this.ctx.destination);
+          o.start(); o.stop(this.ctx.currentTime + d);
+        } catch (e) {}
+      }
+    };
+
+    function toast(msg, type = 'info') {
+      const root = document.getElementById('toast-root');
+      if (!root) return;
+      const cls = type === 'ok' ? 'border-emerald-400/70 bg-emerald-950/95 text-emerald-200'
+        : type === 'warn' ? 'border-amber-400/70 bg-amber-950/95 text-amber-200'
+        : 'border-cyan-400/70 bg-slate-900/95 text-cyan-100';
+      const el = document.createElement('div');
+      el.className = `px-4 py-2.5 rounded-xl border text-xs font-hud font-bold shadow-xl ${cls}`;
+      el.textContent = msg;
+      root.appendChild(el);
+      setTimeout(() => el.remove(), 2600);
+    }
+
+    // --- Dados Base ---
+    const FORMATIONS = {
+      '4-3-3': [
+        [8,50,'GOL'], [24,18,'LE'], [22,38,'ZAG'], [22,62,'ZAG'], [24,82,'LD'],
+        [52,50,'VOL'], [62,28,'MC'], [62,72,'MEI'], [84,20,'PE'], [88,50,'ATA'], [84,80,'PD']
+      ],
+      '4-3-3 (Falso 9)': [
+        [8,50,'GOL'], [24,18,'LE'], [22,38,'ZAG'], [22,62,'ZAG'], [24,82,'LD'],
+        [50,50,'VOL'], [62,28,'MC'], [62,72,'MEI'], [84,18,'PE'], [78,50,'MEI'], [84,82,'PD']
+      ],
+      '4-4-2': [
+        [8,50,'GOL'], [24,18,'LE'], [22,38,'ZAG'], [22,62,'ZAG'], [24,82,'LD'],
+        [52,20,'ME'], [50,40,'VOL'], [50,60,'MC'], [52,80,'MD'], [82,36,'ATA'], [82,64,'ATA']
+      ],
+      '4-4-2 Losango': [
+        [8,50,'GOL'], [24,18,'LE'], [22,38,'ZAG'], [22,62,'ZAG'], [24,82,'LD'],
+        [44,50,'VOL'], [58,28,'MC'], [58,72,'MC'], [68,50,'MEI'], [84,36,'ATA'], [84,64,'ATA']
+      ],
+      '4-2-3-1': [
+        [8,50,'GOL'], [24,18,'LE'], [22,38,'ZAG'], [22,62,'ZAG'], [24,82,'LD'],
+        [45,36,'VOL'], [45,64,'VOL'], [66,22,'PE'], [66,50,'MEI'], [66,78,'PD'], [86,50,'ATA']
+      ],
+      '4-2-2-2': [
+        [8,50,'GOL'], [24,18,'LE'], [22,38,'ZAG'], [22,62,'ZAG'], [24,82,'LD'],
+        [45,36,'VOL'], [45,64,'VOL'], [66,28,'MEI'], [66,72,'MEI'], [84,36,'ATA'], [84,64,'ATA']
+      ],
+      '3-5-2': [
+        [8,50,'GOL'], [22,26,'ZAG'], [20,50,'ZAG'], [22,74,'ZAG'],
+        [48,14,'LE'], [48,38,'VOL'], [48,62,'MC'], [48,86,'LD'], [64,50,'MEI'], [84,36,'ATA'], [84,64,'ATA']
+      ],
+      '3-4-3': [
+        [8,50,'GOL'], [22,26,'ZAG'], [20,50,'ZAG'], [22,74,'ZAG'],
+        [50,18,'LE'], [50,40,'MC'], [50,60,'MC'], [50,82,'LD'], [82,22,'PE'], [86,50,'ATA'], [82,78,'PD']
+      ],
+      '3-4-2-1': [
+        [8,50,'GOL'], [22,26,'ZAG'], [20,50,'ZAG'], [22,74,'ZAG'],
+        [50,18,'LE'], [48,40,'VOL'], [48,60,'MC'], [50,82,'LD'], [68,34,'MEI'], [68,66,'MEI'], [86,50,'ATA']
+      ],
+      '5-3-2': [
+        [8,50,'GOL'], [26,14,'LE'], [22,32,'ZAG'], [20,50,'ZAG'], [22,68,'ZAG'], [26,86,'LD'],
+        [52,28,'MC'], [50,50,'VOL'], [52,72,'MC'], [84,36,'ATA'], [84,64,'ATA']
+      ],
+      '5-4-1': [
+        [8,50,'GOL'], [26,14,'LE'], [22,32,'ZAG'], [20,50,'ZAG'], [22,68,'ZAG'], [26,86,'LD'],
+        [52,20,'ME'], [50,40,'VOL'], [50,60,'MC'], [52,80,'MD'], [84,50,'ATA']
+      ],
+      '4-1-4-1': [
+        [8,50,'GOL'], [24,18,'LE'], [22,38,'ZAG'], [22,62,'ZAG'], [24,82,'LD'],
+        [42,50,'VOL'], [62,18,'ME'], [60,40,'MC'], [60,60,'MC'], [62,82,'MD'], [86,50,'ATA']
+      ],
+      '4-3-2-1': [
+        [8,50,'GOL'], [24,18,'LE'], [22,38,'ZAG'], [22,62,'ZAG'], [24,82,'LD'],
+        [46,28,'MC'], [44,50,'VOL'], [46,72,'MC'], [66,34,'MEI'], [66,66,'MEI'], [86,50,'ATA']
+      ]
+    };
+
+    const CLUBS_DB = [
+      { id:'fla', name:'CR Flamengo', short:'FLA', city:'Rio de Janeiro', country:'Brasil', continent:'América do Sul', div:1, prestige:90, color:'#ea580c', budget:8000000, stadium:'Maracanã' },
+      { id:'pal', name:'SE Palmeiras', short:'PAL', city:'São Paulo', country:'Brasil', continent:'América do Sul', div:1, prestige:89, color:'#16a34a', budget:7600000, stadium:'Allianz Parque' },
+      { id:'ars', name:'Arsenal FC', short:'ARS', city:'Londres', country:'Inglaterra', continent:'Europa', div:1, prestige:91, color:'#dc2626', budget:8080000, stadium:'Arena Londres' },
+      { id:'cap', name:'Atlético Pernambucano', short:'CAP', city:'Recife', country:'Brasil', continent:'América do Sul', div:1, prestige:86, color:'#eab308', budget:9200000, stadium:'Arena Pernambuco' }
+    ];
+
+    const FIRST = ['Monteiro','Almeida','Oliveira','Cavalcanti','Dias','Pereira','Barbosa','Santos','Carvalho','Silva','Costa','Souza'];
+    const createSquad = (baseOvr = 84) => {
+      const posList = ['GOL','LE','ZAG','ZAG','LD','VOL','MC','MEI','PE','ATA','PD','GOL','ZAG','MC','ATA'];
+      return posList.map((pos, i) => {
+        const ovr = clamp(baseOvr + randInt(-5, 4), 70, 92);
+        return {
+          id: `p_${i}`,
+          name: FIRST[i % FIRST.length],
+          pos,
+          age: randInt(19, 31),
+          ovr,
+          salary: ovr * 220,
+          value: ovr * 18000,
+          starter: i < 11,
+          goals: 0
+        };
+      });
+    };
+
+    const createMarket = () => {
+      const posList = ['GOL','ZAG','LE','LD','VOL','MC','MEI','PE','PD','ATA'];
+      return Array.from({ length: 16 }, (_, i) => {
+        const ovr = randInt(72, 90);
+        const age = randInt(18, 32);
+        return {
+          id: `m_${i}`,
+          name: `${FIRST[(i + 3) % FIRST.length]} ${randInt(10, 99)}`,
+          club: CLUBS_DB[i % CLUBS_DB.length].name,
+          pos: posList[i % posList.length],
+          age,
+          ovr,
+          salary: ovr * 240,
+          value: ovr * 22000
+        };
+      });
+    };
+
+    // --- Estado ---
+    const APP_META = {
+      version: 'BETA v0.1',
+      layoutLocked: true,
+      releaseChannel: 'Privado (Somente Criador)'
+    };
+
+    let screen = 'start'; // start | select | hub
+    let activeTab = 'infra'; // inbox | squad | tactics | training | market | scouting | finances | infra | comps | agenda
+    let bgTheme = 0;
+
+    let selectState = {
+      mode: 'existing',
+      div: 1,
+      continent: 'América do Sul',
+      country: 'Brasil',
+      city: 'São Paulo',
+      selectedClubId: 'fla',
+      rivalFriend: false
+    };
+
+    let marketFilter = {
+      sector: 'ALL',
+      sortKey: 'ovr',
+      sortDir: 'desc'
+    };
+
+    let game = {
+      managerName: 'Técnico',
+      club: CLUBS_DB[2],
+      budget: 8080000,
+      round: 2,
+      formation: '4-3-3',
+      mentality: 'Equilibrado',
+      stadiumLv: 1,
+      ctLv: 1,
+      youthLv: 1,
+      inboxCount: 2,
+      squad: createSquad(84),
+      market: createMarket(),
+      inbox: [
+        { title: 'Boas-vindas da Diretoria', body: 'O conselho espera uma temporada competitiva em todas as frentes.' },
+        { title: 'Relatório do Departamento Médico', body: 'Todo o elenco principal está 100% liberado para a próxima rodada.' }
+      ],
+      table: CLUBS_DB.map((c, i) => ({
+        name: c.name, short: c.short, pts: 3 - i >= 0 ? 3 : 0, j: 1, v: i < 2 ? 1 : 0, e: 0, d: i >= 2 ? 1 : 0, sg: i < 2 ? 1 : -1
+      }))
+    };
+
+    function startCareer(clubId) {
+      SFX.beep(640);
+      const c = CLUBS_DB.find(x => x.id === clubId) || CLUBS_DB[0];
+      game.club = { ...c };
+      game.budget = c.budget;
+      game.squad = createSquad(c.prestige - 4);
+      game.round = 1;
+      screen = 'hub';
+      activeTab = 'infra';
+      renderAll();
+      toast(`Comando assumido: ${c.name}!`, 'ok');
+    }
+
+    function saveGame() {
+      SFX.beep(520);
+      try {
+        localStorage.setItem('ac_manager_restored_v1', JSON.stringify(game));
+        toast('Jogo salvo com sucesso!', 'ok');
+      } catch (e) {}
+    }
+
+    function loadGame() {
+      SFX.beep(520);
+      try {
+        const raw = localStorage.getItem('ac_manager_restored_v1');
+        if (raw) {
+          game = JSON.parse(raw);
+          screen = 'hub';
+          renderAll();
+          toast('Carreira carregada!', 'ok');
+        } else {
+          screen = 'hub';
+          renderAll();
+          toast('Carregando carreira atual...', 'info');
+        }
+      } catch (e) {}
+    }
+
+    function upgradeFacility(type) {
+      SFX.beep(620);
+      if (type === 'stadium') {
+        const cost = game.stadiumLv * 420000;
+        if (game.budget < cost) return toast('Saldo insuficiente em AC$!', 'warn');
+        if (game.stadiumLv >= 8) return toast('Estádio já está no nível máximo!', 'warn');
+        game.budget -= cost; game.stadiumLv++;
+        toast(`Estádio evoluído para Lv.${game.stadiumLv}/8!`, 'ok');
+      } else if (type === 'ct') {
+        const cost = game.ctLv * 360000;
+        if (game.budget < cost) return toast('Saldo insuficiente em AC$!', 'warn');
+        if (game.ctLv >= 8) return toast('CT já está no nível máximo!', 'warn');
+        game.budget -= cost; game.ctLv++;
+        toast(`Centro de Treinamento evoluído para Lv.${game.ctLv}/8!`, 'ok');
+      } else if (type === 'youth') {
+        const cost = game.youthLv * 310000;
+        if (game.budget < cost) return toast('Saldo insuficiente em AC$!', 'warn');
+        if (game.youthLv >= 8) return toast('Base já está no nível máximo!', 'warn');
+        game.budget -= cost; game.youthLv++;
+        toast(`Categorias de Base evoluída para Lv.${game.youthLv}/8!`, 'ok');
+      }
+      renderAll();
+    }
+
+    function revealYouth() {
+      SFX.beep(700);
+      if (game.budget < 45000) return toast('Saldo insuficiente (AC$ 45.000)!', 'warn');
+      game.budget -= 45000;
+      const posList = ['GOL','ZAG','LE','LD','VOL','MC','MEI','PE','PD','ATA'];
+      const p = {
+        id: `y_${Date.now()}`,
+        name: FIRST[randInt(0, FIRST.length - 1)] + ' Jr.',
+        pos: posList[randInt(0, posList.length - 1)],
+        age: randInt(16, 18),
+        ovr: clamp(66 + game.youthLv * 3 + randInt(0, 5), 68, 88),
+        salary: 4500,
+        value: 280000,
+        starter: false,
+        goals: 0
+      };
+      game.squad.push(p);
+      toast(`Promessa revelada: ${p.name} (${p.pos}, OVR ${p.ovr})!`, 'ok');
+      renderAll();
+    }
+
+    function quickMatch() {
+      SFX.beep(780, 0.12);
+      const ug = randInt(1, 3), og = randInt(0, 2);
+      const prize = 180000 + game.stadiumLv * 45000;
+      game.budget += prize;
+      game.round++;
+      const root = document.getElementById('modal-root');
+      root.classList.remove('hidden'); root.classList.add('flex');
+      root.innerHTML = `
+        <div class="panel-blue rounded-2xl p-6 max-w-sm w-full text-center space-y-4">
+          <div class="font-hud text-xs text-cyan-300 uppercase">Fim de Jogo • Rodada ${game.round - 1}</div>
+          <div class="font-hud text-4xl font-black text-amber-300 font-mono-num">${ug} - ${og}</div>
+          <div class="text-xs text-emerald-300">Receita de partida: <strong>+${formatAC(prize)}</strong></div>
+          <button onclick="closeModal()" class="btn-cyan w-full py-2.5 rounded-xl font-hud text-xs font-extrabold uppercase cursor-pointer">Continuar</button>
+        </div>
+      `;
+      renderAll();
+    }
+
+    function closeModal() {
+      const r = document.getElementById('modal-root');
+      r.classList.add('hidden'); r.classList.remove('flex'); r.innerHTML = '';
+    }
+
+    function openBetaControlModal() {
+      SFX.beep(580);
+      const root = document.getElementById('modal-root');
+      root.classList.remove('hidden'); root.classList.add('flex');
+      root.innerHTML = `
+        <div class="panel-blue rounded-2xl p-6 max-w-md w-full space-y-4">
+          <div class="flex items-center justify-between border-b border-cyan-500/25 pb-3">
+            <div>
+              <div class="font-hud text-[10px] text-amber-300 uppercase font-bold">Autonomia do Criador</div>
+              <h3 class="font-hud text-base font-black text-white">Painel do App ${APP_META.version}</h3>
+            </div>
+            <button onclick="closeModal()" class="px-2.5 py-1 rounded-lg bg-slate-900 border border-cyan-500/30 text-xs text-slate-200 cursor-pointer">✕</button>
+          </div>
+          <div class="subpanel-blue rounded-xl p-3.5 text-xs space-y-2">
+            <div class="flex justify-between"><span class="text-slate-400">Versão Atual:</span><strong class="text-cyan-300 font-hud">${APP_META.version}</strong></div>
+            <div class="flex justify-between"><span class="text-slate-400">Canal:</span><strong class="text-emerald-300">${APP_META.releaseChannel}</strong></div>
+            <div class="flex justify-between"><span class="text-slate-400">Trava de Layout:</span><strong class="${APP_META.layoutLocked ? 'text-amber-300' : 'text-rose-300'}">${APP_META.layoutLocked ? 'ATIVADA (Protegido)' : 'LIBERADA'}</strong></div>
+          </div>
+          <div class="flex flex-col gap-2">
+            <button onclick="APP_META.layoutLocked=!APP_META.layoutLocked; toast(APP_META.layoutLocked?'Layout travado com segurança!':'Trava de layout liberada.','info'); openBetaControlModal()" class="w-full py-2.5 rounded-xl bg-blue-950 border border-cyan-400/40 font-hud text-[11px] font-bold uppercase text-cyan-100 cursor-pointer">
+              ${APP_META.layoutLocked ? '🔒 Desbloquear Layout (Teste)' : '🔓 Travar Layout (Produção)'}
+            </button>
+            <button onclick="saveGame(); closeModal()" class="btn-cyan w-full py-2.5 rounded-xl font-hud text-[11px] font-extrabold uppercase cursor-pointer">
+              Salvar Snapshot da Temporada
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    function setMarketSort(key) {
+      SFX.beep(520);
+      if (marketFilter.sortKey === key) marketFilter.sortDir = marketFilter.sortDir === 'asc' ? 'desc' : 'asc';
+      else { marketFilter.sortKey = key; marketFilter.sortDir = (key === 'name' || key === 'pos') ? 'asc' : 'desc'; }
+      renderAll();
+    }
+    const sortArrow = (k) => marketFilter.sortKey !== k ? '<span class="text-slate-500 ml-1">⇅</span>'
+      : marketFilter.sortDir === 'asc' ? '<span class="text-cyan-300 ml-1">▲</span>' : '<span class="text-amber-300 ml-1">▼</span>';
+
+    function buyPlayer(id) {
+      const i = game.market.findIndex(x => x.id === id);
+      if (i < 0) return;
+      const p = game.market[i];
+      if (game.budget < p.value) return toast('Orçamento insuficiente!', 'warn');
+      game.budget -= p.value;
+      game.market.splice(i, 1);
+      game.squad.push({ ...p, starter: false, goals: 0 });
+      toast(`${p.name} contratado!`, 'ok');
+      renderAll();
+    }
+
+    // --- Telas ---
+    function renderStart() {
+      return `
+        <div class="locker-bg min-h-screen w-full flex flex-col items-center justify-center p-4 relative">
+          <div class="absolute top-4 right-4 sm:right-24 flex gap-2">
+            <button onclick="bgTheme=(bgTheme+1)%2; toast('Fundo alternado!','info')" class="px-3.5 py-1.5 rounded-full bg-slate-900/90 border border-amber-400/50 text-xs font-bold text-amber-200 cursor-pointer">
+              🖼️ Fundo
+            </button>
+            <button onclick="SFX.on=!SFX.on; renderAll()" class="px-3.5 py-1.5 rounded-full bg-slate-900/90 border border-cyan-400/50 text-xs font-bold text-cyan-200 cursor-pointer">
+              ${SFX.on ? '🔊 Som Ligado' : '🔇 Som Off'}
+            </button>
+          </div>
+
+          <div class="panel-blue w-full max-w-md rounded-2xl p-6 sm:p-7 space-y-5">
+            <div class="rounded-xl border border-cyan-400/50 bg-slate-950/60 p-4 flex items-center gap-3.5">
+              <div class="w-12 h-12 rounded-xl bg-gradient-to-br from-cyan-300 to-blue-600 flex items-center justify-center font-hud font-black text-slate-950 text-sm shadow-lg">
+                AC
+              </div>
+              <div>
+                <h1 class="font-hud text-2xl font-black text-white leading-none">AC MANAGER</h1>
+                <div class="text-[10px] font-hud text-cyan-300 tracking-widest mt-1">TACTICAL & CLUB EDITION</div>
+              </div>
+            </div>
+
+            <div class="space-y-1.5">
+              <label class="text-[11px] font-hud uppercase text-cyan-300 font-bold">Nome do Técnico / Usuário</label>
+              <input type="text" value="${esc(game.managerName)}" oninput="game.managerName=this.value||'Técnico'"
+                placeholder="Digite seu nome de gestor..."
+                class="w-full px-4 py-2.5 rounded-xl bg-slate-950/80 border border-cyan-500/40 focus:border-cyan-300 focus:outline-none text-sm text-white" />
+            </div>
+
+            <div class="flex flex-col gap-2.5">
+              <button onclick="loadGame()" class="btn-cyan w-full py-2.5 rounded-xl font-hud text-xs font-extrabold uppercase cursor-pointer">Continuar</button>
+              <button onclick="SFX.beep(600); screen='select'; renderAll()" class="btn-gold w-full py-2.5 rounded-xl font-hud text-xs font-extrabold uppercase cursor-pointer">Novo Jogo</button>
+              <button onclick="saveGame()" class="w-full py-2.5 rounded-xl bg-blue-950/80 border border-blue-400/40 font-hud text-xs font-bold uppercase text-cyan-100 hover:bg-blue-900/70 cursor-pointer">Salvar</button>
+              <button onclick="toast('Até logo, Mister!','info')" class="w-full py-2.5 rounded-xl bg-rose-950/75 border border-rose-400/50 font-hud text-xs font-bold uppercase text-rose-200 hover:bg-rose-900/70 cursor-pointer">Sair</button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderSelect() {
+      const selClub = CLUBS_DB.find(c => c.id === selectState.selectedClubId) || CLUBS_DB[0];
+      return `
+        <div class="min-h-screen max-w-6xl mx-auto p-4 sm:p-6 space-y-4">
+          <header class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-cyan-400/20">
+            <div class="flex items-center gap-3">
+              <div class="w-10 h-10 rounded-xl bg-blue-950 border border-cyan-400/50 flex items-center justify-center font-hud font-bold text-xs text-cyan-200">AC</div>
+              <div>
+                <div class="text-[10px] font-hud text-cyan-300 uppercase">Nova Carreira • Técnico: ${esc(game.managerName)}</div>
+                <h2 class="font-hud text-xl sm:text-2xl font-black text-white">ESCOLHA DE DESTINO & CRIAÇÃO DE CLUBE</h2>
+              </div>
+            </div>
+            <button onclick="screen='start'; renderAll()" class="px-4 py-2 rounded-xl bg-slate-900/80 border border-cyan-400/35 text-xs font-hud text-cyan-100 cursor-pointer">← Voltar</button>
+          </header>
+
+          <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+            <div class="lg:col-span-2 space-y-4">
+              <div class="panel-blue rounded-2xl p-4 space-y-3">
+                <div class="text-[11px] font-hud uppercase text-amber-300 font-bold">1. Modo de Início (Seleções Nacionais via convite por mérito)</div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <button onclick="selectState.mode='existing'; renderAll()" class="py-3 rounded-xl font-hud text-xs font-extrabold uppercase cursor-pointer ${selectState.mode==='existing' ? 'bg-cyan-500/25 border-2 border-cyan-300 text-white' : 'bg-slate-900/60 border border-slate-700 text-slate-300'}">
+                    Assumir Clube Existente
+                  </button>
+                  <button onclick="selectState.mode='custom'; toast('Modo criação selecionado!','info'); renderAll()" class="btn-gold py-3 rounded-xl font-hud text-xs font-extrabold uppercase cursor-pointer">
+                    + Criar Clube Personalizado
+                  </button>
+                </div>
+              </div>
+
+              <div class="panel-blue rounded-2xl p-4 space-y-3">
+                <div class="flex justify-between text-[11px] font-hud uppercase font-bold">
+                  <span class="text-amber-300">2. Escolha da Divisão (1ª à 4ª Divisão)</span>
+                  <span class="text-cyan-300">${selectState.div}ª Divisão Ativa</span>
+                </div>
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                  ${[1,2,3,4].map(d => `
+                    <button onclick="selectState.div=${d}; renderAll()" class="py-2 rounded-xl font-hud text-xs font-bold uppercase cursor-pointer ${selectState.div===d ? 'bg-cyan-500/30 border border-cyan-300 text-white' : 'bg-slate-950/60 border border-cyan-500/20 text-slate-300'}">
+                      ${d}ª Divisão
+                    </button>
+                  `).join('')}
+                </div>
+                <div class="px-3 py-2 rounded-xl bg-slate-950/60 border border-cyan-500/20 text-xs text-slate-200">
+                  Liga Selecionada: <strong>${selectState.div}ª Divisão — Série ${['A','B','C','D'][selectState.div-1]}</strong>
+                </div>
+              </div>
+
+              <div class="panel-blue rounded-2xl p-4 space-y-3">
+                <div class="text-[11px] font-hud uppercase text-amber-300 font-bold">3. Localização</div>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                  <div>
+                    <label class="text-[10px] font-hud text-slate-400 uppercase">Continente</label>
+                    <select onchange="selectState.continent=this.value" class="mt-1 w-full px-3 py-2 rounded-xl bg-slate-950 border border-cyan-500/35 text-white">
+                      <option>América do Sul</option><option>Europa</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label class="text-[10px] font-hud text-slate-400 uppercase">País</label>
+                    <select onchange="selectState.country=this.value" class="mt-1 w-full px-3 py-2 rounded-xl bg-slate-950 border border-cyan-500/35 text-white">
+                      <option>Brasil</option><option>Inglaterra</option><option>Espanha</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label class="text-[10px] font-hud text-slate-400 uppercase">Cidade</label>
+                    <select onchange="selectState.city=this.value" class="mt-1 w-full px-3 py-2 rounded-xl bg-slate-950 border border-cyan-500/35 text-white">
+                      <option>São Paulo</option><option>Rio de Janeiro</option><option>Recife</option><option>Londres</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+
+              <div class="panel-blue rounded-2xl p-4 space-y-3">
+                <div class="flex justify-between text-[11px] font-hud uppercase font-bold">
+                  <span class="text-amber-300">4. Clubes Disponíveis (${selectState.country} • ${selectState.div}ª Divisão)</span>
+                  <span class="text-slate-400">${CLUBS_DB.length} opções</span>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  ${CLUBS_DB.map(c => `
+                    <button onclick="selectState.selectedClubId='${c.id}'; renderAll()" class="text-left p-3 rounded-xl flex items-center gap-3 cursor-pointer ${selectState.selectedClubId===c.id ? 'bg-cyan-500/20 border-2 border-cyan-300' : 'bg-slate-950/60 border border-cyan-500/20'}">
+                      <div class="w-10 h-10 rounded-xl flex items-center justify-center font-hud font-black text-xs text-white" style="background:${c.color}">${c.short}</div>
+                      <div>
+                        <div class="font-bold text-sm text-white">${esc(c.name)}</div>
+                        <div class="text-[11px] text-slate-400">${esc(c.city)} • Prestígio ${c.prestige}</div>
+                      </div>
+                    </button>
+                  `).join('')}
+                </div>
+              </div>
+            </div>
+
+            <div class="panel-blue rounded-2xl p-5 flex flex-col justify-between gap-5 h-fit">
+              <div class="space-y-4">
+                <div class="flex items-center gap-3">
+                  <div class="w-12 h-12 rounded-xl flex items-center justify-center font-hud font-black text-sm text-white shadow-lg" style="background:${selClub.color}">${selClub.short}</div>
+                  <div>
+                    <div class="text-[10px] font-hud text-cyan-300 uppercase">${selClub.continent} • ${selectState.div}ª Divisão</div>
+                    <div class="font-hud text-lg font-black text-white">${esc(selClub.name)}</div>
+                    <div class="text-xs text-slate-400">${esc(selClub.city)}, ${esc(selClub.country)}</div>
+                  </div>
+                </div>
+                <div class="subpanel-blue rounded-xl p-3.5 text-xs space-y-2">
+                  <div class="font-hud text-[10px] text-amber-300 uppercase font-bold">Competições & Disputas</div>
+                  <div class="text-slate-300"><strong>Divisão Atual:</strong> ${selectState.div}ª Divisão</div>
+                  <div class="text-slate-300"><strong>Continentais:</strong> Copa Libertadores • Sul-Americana • Recopa</div>
+                  <div class="text-slate-300"><strong>Copas:</strong> Copa Nacional • Supercopa</div>
+                </div>
+                <label class="flex items-center gap-2.5 text-xs text-slate-200 subpanel-blue rounded-xl px-3.5 py-2.5 cursor-pointer">
+                  <input type="checkbox" ${selectState.rivalFriend?'checked':''} onchange="selectState.rivalFriend=this.checked" class="accent-cyan-400" />
+                  Incluir Amigo Rival na disputa
+                </label>
+              </div>
+              <button onclick="startCareer('${selClub.id}')" class="btn-cyan w-full py-3 rounded-xl font-hud text-xs font-extrabold uppercase cursor-pointer">
+                Assumir Comando (${formatAC(selClub.budget)}) →
+              </button>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderInfraTab() {
+      const cap = 28000 + (game.stadiumLv - 1) * 6500;
+      const cards = [
+        { title:'Estádio & Arena', name:game.club.stadium, lv:game.stadiumLv, desc:'Aumenta bilheteria em AC$ e pressão da torcida em casa', extra:`Capacidade: ${cap.toLocaleString('pt-BR')} lug.`, cost:game.stadiumLv*420000, key:'stadium' },
+        { title:'Centro de Treinamento', name:`CT ${game.club.short}`, lv:game.ctLv, desc:'Acelera recuperação física e evolução dos atletas', extra:'', cost:game.ctLv*360000, key:'ct' },
+        { title:'Categorias de Base', name:`Academia ${game.club.name}`, lv:game.youthLv, desc:'Eleva o potencial e OVR das promessas reveladas', extra:'', cost:game.youthLv*310000, key:'youth' }
+      ];
+      return `
+        <div class="space-y-4">
+          <div class="panel-blue rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="font-hud text-base sm:text-lg font-black text-white uppercase">Infraestrutura • Estádio, CT & Base</h2>
+              <p class="text-xs text-slate-300">Aplique seus AC$ para evoluir as instalações do clube</p>
+            </div>
+            <button onclick="revealYouth()" class="px-4 py-2 rounded-xl bg-emerald-950/90 border border-emerald-400/60 font-hud text-xs font-bold text-emerald-300 hover:bg-emerald-900/70 cursor-pointer">
+              + REVELAR BASE (AC$ 45.000)
+            </button>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+            ${cards.map(c => `
+              <div class="panel-blue rounded-2xl p-4 flex flex-col justify-between gap-4">
+                <div class="space-y-1.5">
+                  <div class="flex items-center justify-between">
+                    <div class="font-bold text-sm text-white">${c.title}</div>
+                    <span class="font-hud text-[11px] font-bold text-cyan-300">Lv.${c.lv}/8</span>
+                  </div>
+                  <div class="text-xs font-bold text-amber-300">${esc(c.name)}</div>
+                  <p class="text-xs text-slate-300 leading-relaxed">${c.desc}</p>
+                  ${c.extra ? `<div class="text-xs font-bold text-emerald-300 pt-1">${c.extra}</div>` : ''}
+                </div>
+                <button onclick="upgradeFacility('${c.key}')" class="btn-cyan w-full py-2.5 rounded-xl font-hud text-[11px] font-extrabold uppercase cursor-pointer">
+                  Evoluir (${formatAC(c.cost)})
+                </button>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderTacticsTab() {
+      const coords = FORMATIONS[game.formation] || FORMATIONS['4-3-3'];
+      const starters = game.squad.filter(p => p.starter);
+      return `
+        <div class="space-y-4">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="font-hud text-xl font-black text-white uppercase">Prancheta Tática</h2>
+              <p class="text-xs text-slate-300">Escolha a formação, mentalidade ou posicione os jogadores pelo campo</p>
+            </div>
+            <button onclick="game.formation='4-3-3'; game.mentality='Equilibrado'; renderAll()" class="px-3.5 py-2 rounded-xl bg-slate-900 border border-cyan-400/40 font-hud text-[11px] text-cyan-200 cursor-pointer">
+              ↻ Resetar P
+            </button>
+          </div>
+
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+            <div class="lg:col-span-4 space-y-4">
+              <div class="panel-blue rounded-2xl p-4 space-y-3">
+                <div class="text-[11px] font-hud uppercase text-cyan-300 font-bold">Formação (${Object.keys(FORMATIONS).length} opções)</div>
+                <div class="grid grid-cols-2 gap-2 max-h-60 overflow-y-auto pr-1">
+                  ${Object.keys(FORMATIONS).map(f => `
+                    <button onclick="game.formation='${f}'; renderAll()" class="px-2 py-2 rounded-xl text-[11px] font-hud font-bold cursor-pointer ${game.formation===f ? 'bg-cyan-500 text-slate-950' : 'bg-slate-950/70 border border-cyan-500/25 text-slate-200'}">
+                      ${f}
+                    </button>
+                  `).join('')}
+                </div>
+              </div>
+              <div class="panel-blue rounded-2xl p-4 space-y-3">
+                <div class="text-[11px] font-hud uppercase text-amber-300 font-bold">Mentalidade</div>
+                <div class="grid grid-cols-2 gap-2">
+                  ${['Defensivo','Equilibrado','Ofensivo','Pressão Alta'].map(m => `
+                    <button onclick="game.mentality='${m}'; renderAll()" class="py-2 rounded-xl text-[11px] font-hud font-bold cursor-pointer ${game.mentality===m ? 'bg-amber-400 text-slate-950' : 'bg-slate-950/70 border border-cyan-500/25 text-slate-200'}">
+                      ${m}
+                    </button>
+                  `).join('')}
+                </div>
+              </div>
+            </div>
+
+            <div class="lg:col-span-8 panel-blue rounded-2xl p-4">
+              <div class="pitch-horiz rounded-xl w-full h-[360px] sm:h-[400px] overflow-hidden">
+                <!-- Linhas do campo -->
+                <div class="absolute inset-y-0 left-1/2 w-0.5 bg-white/60"></div>
+                <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-24 h-24 rounded-full border-2 border-white/60"></div>
+                <div class="absolute top-1/4 bottom-1/4 left-0 w-16 border-2 border-l-0 border-white/60"></div>
+                <div class="absolute top-1/4 bottom-1/4 right-0 w-16 border-2 border-r-0 border-white/60"></div>
+                ${coords.map((c, idx) => {
+                  const p = starters[idx] || game.squad[idx] || { name:'Jogador', ovr:80 };
+                  return `
+                    <div style="left:${c[0]}%; top:${c[1]}%;" class="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center">
+                      <div class="w-9 h-9 rounded-full bg-amber-400 border-2 border-white shadow-lg flex items-center justify-center font-hud text-[10px] font-black text-slate-950">
+                        ${c[2]}
+                      </div>
+                      <div class="mt-0.5 px-1.5 py-0.5 rounded bg-slate-950/90 text-[10px] font-bold text-white whitespace-nowrap">
+                        ${esc(p.name)}
+                      </div>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderMarketTab() {
+      const sec = { GOL:['GOL'], DEF:['ZAG','LE','LD'], MID:['VOL','MC','MEI'], ATK:['PE','PD','ATA'] };
+      const list = [...game.market]
+        .filter(p => marketFilter.sector === 'ALL' || (sec[marketFilter.sector] || []).includes(p.pos))
+        .sort((a, b) => {
+          const k = marketFilter.sortKey, d = marketFilter.sortDir === 'asc' ? 1 : -1;
+          return typeof a[k] === 'string' ? a[k].localeCompare(b[k]) * d : (a[k] - b[k]) * d;
+        });
+
+      return `
+        <div class="space-y-4">
+          <div class="panel-blue rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3">
+            <h2 class="font-hud text-base font-black text-white uppercase">Transferências</h2>
+            <div class="flex flex-wrap gap-2">
+              ${[['ALL','Todos'],['GOL','GOL'],['DEF','Defesa'],['MID','Meio'],['ATK','Ataque']].map(([k,lbl]) => `
+                <button onclick="marketFilter.sector='${k}'; renderAll()" class="px-3 py-1.5 rounded-xl font-hud text-[11px] font-bold cursor-pointer ${marketFilter.sector===k ? 'bg-cyan-400 text-slate-950' : 'bg-slate-950/70 border border-cyan-500/30 text-slate-200'}">${lbl}</button>
+              `).join('')}
+            </div>
+          </div>
+          <div class="panel-blue rounded-2xl overflow-hidden">
+            <div class="overflow-x-auto">
+              <table class="w-full text-xs">
+                <thead class="bg-slate-950/80 text-cyan-200 font-hud uppercase">
+                  <tr>
+                    <th class="px-4 py-3 text-left"><button onclick="setMarketSort('name')" class="cursor-pointer">Jogador ${sortArrow('name')}</button></th>
+                    <th class="px-3 py-3 text-center"><button onclick="setMarketSort('pos')" class="cursor-pointer">Pos ${sortArrow('pos')}</button></th>
+                    <th class="px-3 py-3 text-center"><button onclick="setMarketSort('age')" class="cursor-pointer">Idade ${sortArrow('age')}</button></th>
+                    <th class="px-3 py-3 text-center"><button onclick="setMarketSort('ovr')" class="cursor-pointer">OVR ${sortArrow('ovr')}</button></th>
+                    <th class="px-3 py-3 text-right"><button onclick="setMarketSort('value')" class="cursor-pointer">Valor ${sortArrow('value')}</button></th>
+                    <th class="px-4 py-3 text-right">Ação</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-cyan-500/15">
+                  ${list.map(p => `
+                    <tr class="hover:bg-cyan-500/10">
+                      <td class="px-4 py-3"><div class="font-bold text-white">${esc(p.name)}</div><div class="text-[11px] text-slate-400">${esc(p.club)}</div></td>
+                      <td class="px-3 py-3 text-center"><span class="px-2 py-0.5 rounded bg-slate-950 border border-cyan-500/35 font-hud text-[10px]">${p.pos}</span></td>
+                      <td class="px-3 py-3 text-center font-mono-num">${p.age}</td>
+                      <td class="px-3 py-3 text-center font-mono-num font-black text-amber-300">${p.ovr}</td>
+                      <td class="px-3 py-3 text-right font-mono-num font-bold text-emerald-300">${formatAC(p.value)}</td>
+                      <td class="px-4 py-3 text-right"><button onclick="buyPlayer('${p.id}')" class="btn-cyan px-3 py-1.5 rounded-xl font-hud text-[10px] font-extrabold uppercase cursor-pointer">Contratar</button></td>
+                    </tr>
+                  `).join('')}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderHub() {
+      const menu = [
+        ['inbox', '✉️', 'Caixa de entrada', game.inboxCount],
+        ['squad', '👥', 'Elenco', 0],
+        ['tactics', '⊞', 'Táticas', 0],
+        ['training', '🏋️', 'Treinamento', 0],
+        ['market', '⇄', 'Transferências', 0],
+        ['scouting', '🔍', 'Scouting', 0],
+        ['finances', '$', 'Finanças', 0],
+        ['infra', '🏢', 'Infraestrutura', 0],
+        ['comps', '🏆', 'Competições', 0],
+        ['agenda', '📅', 'Agenda', 0]
+      ];
+
+      let body = '';
+      if (activeTab === 'infra') body = renderInfraTab();
+      else if (activeTab === 'tactics') body = renderTacticsTab();
+      else if (activeTab === 'market') body = renderMarketTab();
+      else if (activeTab === 'squad') {
+        body = `<div class="panel-blue rounded-2xl overflow-hidden"><div class="px-4 py-3 border-b border-cyan-500/20 font-hud text-sm font-bold uppercase text-white">Elenco (${game.squad.length} jogadores)</div><div class="overflow-x-auto"><table class="w-full text-xs"><thead class="bg-slate-950/70 text-cyan-200 font-hud"><tr><th class="px-4 py-2 text-left">Jogador</th><th class="px-3 py-2 text-center">Pos</th><th class="px-3 py-2 text-center">Idade</th><th class="px-3 py-2 text-center">OVR</th><th class="px-4 py-2 text-right">Salário</th></tr></thead><tbody class="divide-y divide-cyan-500/15">${game.squad.map(p => `<tr><td class="px-4 py-2.5 font-bold text-white">${esc(p.name)}</td><td class="px-3 py-2.5 text-center">${p.pos}</td><td class="px-3 py-2.5 text-center">${p.age}</td><td class="px-3 py-2.5 text-center text-amber-300 font-black">${p.ovr}</td><td class="px-4 py-2.5 text-right text-emerald-300">${formatAC(p.salary)}</td></tr>`).join('')}</tbody></table></div></div>`;
+      } else if (activeTab === 'training') {
+        body = `<div class="panel-blue rounded-2xl p-6 space-y-4"><h2 class="font-hud text-lg font-black text-white uppercase">Treinamento Semanal</h2><p class="text-xs text-slate-300">Evolua a condição física e técnica do elenco com apoio do CT (Lv.${game.ctLv}).</p><button onclick="game.squad.forEach(p=>{if(Math.random()<0.35&&p.ovr<93)p.ovr++}); toast('Sessão concluída! Jogadores evoluíram.','ok'); renderAll()" class="btn-cyan px-5 py-2.5 rounded-xl font-hud text-xs font-extrabold uppercase cursor-pointer">Realizar Sessão de Treino</button></div>`;
+      } else if (activeTab === 'inbox') {
+        body = `<div class="panel-blue rounded-2xl p-4 space-y-3"><h2 class="font-hud text-base font-black text-white uppercase">Caixa de Entrada</h2>${game.inbox.map(m => `<div class="subpanel-blue rounded-xl p-3.5"><div class="font-bold text-sm text-cyan-200">${esc(m.title)}</div><div class="text-xs text-slate-300 mt-1">${esc(m.body)}</div></div>`).join('')}</div>`;
+      } else {
+        body = `<div class="panel-blue rounded-2xl p-6 space-y-2"><h2 class="font-hud text-lg font-black text-white uppercase">${(menu.find(x=>x[0]===activeTab)||[])[2]}</h2><p class="text-xs text-slate-300">Painel integrado ao clube ${esc(game.club.name)} • Rodada R${game.round}.</p></div>`;
+      }
+
+      return `
+        <div class="min-h-screen max-w-[1400px] mx-auto p-3 sm:p-4 space-y-3">
+          <header class="panel-blue rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+              <div class="w-9 h-9 rounded-lg bg-slate-950 border border-cyan-400/40 flex items-center justify-center font-hud text-xs font-bold text-cyan-200">AC</div>
+              <div class="w-9 h-9 rounded-lg flex items-center justify-center font-hud text-[11px] font-black text-white" style="background:${game.club.color}">${game.club.short}</div>
+              <div>
+                <div class="font-hud text-sm font-black text-white">${esc(game.club.name)} <span class="text-cyan-300 text-xs">R${game.round}</span></div>
+                <div class="text-[11px] text-slate-300">Gestor: ${esc(game.managerName)} • ${game.mentality} (${game.formation})</div>
+              </div>
+            </div>
+            <div class="flex flex-wrap items-center gap-2">
+              <button onclick="openBetaControlModal()" class="px-3 py-1.5 rounded-full bg-amber-500/20 border border-amber-400/60 font-hud text-[10px] font-bold text-amber-300 cursor-pointer">${APP_META.version}</button>
+              <div class="px-3 py-1.5 rounded-full bg-slate-950/90 border border-amber-400/50 font-mono-num text-xs font-bold text-amber-300">${formatAC(game.budget)}</div>
+              <button onclick="quickMatch()" class="btn-cyan px-4 py-1.5 rounded-full font-hud text-[11px] font-extrabold uppercase cursor-pointer">Partida Rápida →</button>
+              <button onclick="saveGame()" class="px-3.5 py-1.5 rounded-full bg-slate-900 border border-cyan-400/35 font-hud text-[11px] text-cyan-100 cursor-pointer">Salvar</button>
+              <button onclick="screen='start'; renderAll()" class="px-3.5 py-1.5 rounded-full bg-slate-900 border border-cyan-400/35 font-hud text-[11px] text-cyan-100 cursor-pointer">Início</button>
+            </div>
+          </header>
+
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+            <aside class="lg:col-span-3 panel-blue rounded-2xl p-3 space-y-1.5 h-fit">
+              <div class="px-2 py-1 text-[10px] font-hud uppercase text-cyan-300 font-bold">Menu do Clube</div>
+              ${menu.map(([id, icon, lbl, badge]) => `
+                <button onclick="SFX.beep(520); activeTab='${id}'; renderAll()" class="w-full px-3 py-2 rounded-xl flex items-center justify-between text-xs font-semibold cursor-pointer transition ${activeTab===id ? 'menu-item-active' : 'text-slate-200 hover:bg-cyan-500/10'}">
+                  <span class="flex items-center gap-2.5"><span>${icon}</span> ${lbl}</span>
+                  ${badge ? `<span class="w-5 h-5 rounded-full bg-amber-400 text-slate-950 font-hud text-[10px] font-black flex items-center justify-center">${badge}</span>` : ''}
+                </button>
+              `).join('')}
+            </aside>
+            <main class="lg:col-span-9">${body}</main>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderAll() {
+      const app = document.getElementById('app');
+      if (!app) return;
+      if (screen === 'start') app.innerHTML = renderStart();
+      else if (screen === 'select') app.innerHTML = renderSelect();
+      else app.innerHTML = renderHub();
+    }
+
+    window.onload = () => renderAll();
+  </script>
+</body>
+</html>

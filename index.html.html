@@ -74,20 +74,233 @@
     }
     .locker-bg {
       background:
+        linear-gradient(180deg, rgba(4, 16, 31, 0.55), rgba(4, 12, 24, 0.78)),
+        url('./fundo.jpg') center/cover no-repeat fixed,
         radial-gradient(circle at 50% 45%, rgba(6, 182, 212, 0.22), transparent 55%),
-        linear-gradient(180deg, rgba(6, 18, 36, 0.78), rgba(4, 12, 24, 0.88)),
         repeating-linear-gradient(90deg, #0b1628 0px, #0b1628 120px, #0f1f38 120px, #0f1f38 124px);
     }
-    .pitch-horiz {
-      background: repeating-linear-gradient(
-        90deg,
-        #16a34a 0px,
-        #16a34a 36px,
-        #15803d 36px,
-        #15803d 72px
-      );
-      position: relative;
-      border: 3px solid rgba(255, 255, 255, 0.75);
+    // --- Banco de Dados Mundial (1ª à 4ª Divisão • Continentes e Países) ---
+    const WORLD_DB = {
+      'América do Sul': {
+        competitions: 'Copa Libertadores • Copa Sul-Americana • Recopa Sul-Americana',
+        cups: 'Copa Nacional • Supercopa Nacional',
+        countries: {
+          'Brasil': {
+            cities: ['Rio de Janeiro', 'São Paulo', 'Belo Horizonte', 'Porto Alegre', 'Recife', 'Salvador', 'Fortaleza', 'Curitiba'],
+            leagues: ['Série A', 'Série B', 'Série C', 'Série D'],
+            clubs: [
+              // 1ª Divisão
+              { id:'br_fla', name:'CR Flamengo', short:'FLA', city:'Rio de Janeiro', div:1, prestige:90, color:'#dc2626', accent:'#09090b', budget:9000000, stadium:'Arena Maracanã' },
+              { id:'br_pal', name:'SE Palmeiras', short:'PAL', city:'São Paulo', div:1, prestige:89, color:'#15803d', accent:'#f8fafc', budget:8600000, stadium:'Arena Allianz' },
+              { id:'br_spfc', name:'São Paulo FC', short:'SAO', city:'São Paulo', div:1, prestige:86, color:'#ef4444', accent:'#f8fafc', budget:7800000, stadium:'Arena Morumbi' },
+              { id:'br_cam', name:'Atlético Mineiro', short:'CAM', city:'Belo Horizonte', div:1, prestige:85, color:'#111827', accent:'#f8fafc', budget:7500000, stadium:'Arena MRV' },
+              // 2ª Divisão
+              { id:'br_santos', name:'Santos FC', short:'SAN', city:'São Paulo', div:2, prestige:82, color:'#f8fafc', accent:'#111827', budget:4200000, stadium:'Vila Belmiro' },
+              { id:'br_spt', name:'Sport Recife', short:'SPT', city:'Recife', div:2, prestige:78, color:'#b91c1c', accent:'#09090b', budget:3400000, stadium:'Ilha do Retiro' },
+              { id:'br_cea', name:'Ceará SC', short:'CEA', city:'Fortaleza', div:2, prestige:76, color:'#09090b', accent:'#f8fafc', budget:3000000, stadium:'Castelão' },
+              // 3ª Divisão
+              { id:'br_nau', name:'Clube Náutico', short:'NAU', city:'Recife', div:3, prestige:70, color:'#dc2626', accent:'#f8fafc', budget:1600000, stadium:'Aflitos' },
+              { id:'br_fig', name:'Figueirense FC', short:'FIG', city:'Curitiba', div:3, prestige:69, color:'#111827', accent:'#f8fafc', budget:1500000, stadium:'Scarpelli' },
+              // 4ª Divisão
+              { id:'br_stc', name:'Santa Cruz FC', short:'STC', city:'Recife', div:4, prestige:66, color:'#dc2626', accent:'#111827', budget:950000, stadium:'Arruda' },
+              { id:'br_por', name:'Portuguesa SP', short:'POR', city:'São Paulo', div:4, prestige:65, color:'#991b1b', accent:'#15803d', budget:900000, stadium:'Canindé' }
+            ]
+          },
+          'Argentina': {
+            cities: ['Buenos Aires', 'Rosário', 'Córdoba', 'La Plata'],
+            leagues: ['Liga Profesional', 'Primera Nacional', 'Primera B', 'Torneo Federal'],
+            clubs: [
+              { id:'ar_riv', name:'River Plate', short:'RIV', city:'Buenos Aires', div:1, prestige:88, color:'#f8fafc', accent:'#dc2626', budget:7600000, stadium:'Monumental' },
+              { id:'ar_boc', name:'Boca Juniors', short:'BOC', city:'Buenos Aires', div:1, prestige:87, color:'#1d4ed8', accent:'#facc15', budget:7400000, stadium:'Bombonera' },
+              { id:'ar_qui', name:'Quilmes AC', short:'QUI', city:'Buenos Aires', div:2, prestige:73, color:'#f8fafc', accent:'#1e3a8a', budget:2100000, stadium:'Centenario' },
+              { id:'ar_cha', name:'Chacarita Jrs', short:'CHA', city:'Buenos Aires', div:3, prestige:68, color:'#dc2626', accent:'#09090b', budget:1200000, stadium:'San Martín' },
+              { id:'ar_olp', name:'Olimpo BB', short:'OLI', city:'Córdoba', div:4, prestige:64, color:'#facc15', accent:'#09090b', budget:800000, stadium:'Carminatti' }
+            ]
+          },
+          'Uruguai': {
+            cities: ['Montevidéu'],
+            leagues: ['Primera División', 'Segunda División', 'Primera Amateur', 'Liga Metropolitana'],
+            clubs: [
+              { id:'uy_pen', name:'CA Peñarol', short:'PEN', city:'Montevidéu', div:1, prestige:82, color:'#facc15', accent:'#09090b', budget:4500000, stadium:'Campeón del Siglo' },
+              { id:'uy_nac', name:'Nacional MVD', short:'NAC', city:'Montevidéu', div:1, prestige:81, color:'#1d4ed8', accent:'#dc2626', budget:4400000, stadium:'Parque Central' },
+              { id:'uy_ram', name:'Rampla Jrs', short:'RAM', city:'Montevidéu', div:2, prestige:70, color:'#dc2626', accent:'#15803d', budget:1300000, stadium:'Olímpico' },
+              { id:'uy_cer', name:'Cerro MVD', short:'CER', city:'Montevidéu', div:3, prestige:65, color:'#38bdf8', accent:'#f8fafc', budget:900000, stadium:'Tróccoli' },
+              { id:'uy_bas', name:'Basáñez', short:'BAS', city:'Montevidéu', div:4, prestige:61, color:'#dc2626', accent:'#09090b', budget:650000, stadium:'La Bombonera' }
+            ]
+          }
+        }
+      },
+      'Europa': {
+        competitions: 'UEFA Champions League • Europa League • Conference League • Supercopa',
+        cups: 'Copa Nacional • Supercopa Nacional',
+        countries: {
+          'Inglaterra': {
+            cities: ['Londres', 'Manchester', 'Liverpool', 'Birmingham'],
+            leagues: ['Premier League', 'Championship', 'League One', 'League Two'],
+            clubs: [
+              { id:'en_ars', name:'Arsenal FC', short:'ARS', city:'Londres', div:1, prestige:91, color:'#dc2626', accent:'#f8fafc', budget:12000000, stadium:'Arena Londres' },
+              { id:'en_mci', name:'Manchester Blue', short:'MCB', city:'Manchester', div:1, prestige:93, color:'#38bdf8', accent:'#f8fafc', budget:15000000, stadium:'Etihad Arena' },
+              { id:'en_liv', name:'Liverpool FC', short:'LIV', city:'Liverpool', div:1, prestige:91, color:'#b91c1c', accent:'#facc15', budget:12500000, stadium:'Anfield' },
+              { id:'en_lee', name:'Leeds United', short:'LEE', city:'Manchester', div:2, prestige:80, color:'#f8fafc', accent:'#eab308', budget:5800000, stadium:'Elland Road' },
+              { id:'en_bir', name:'Birmingham City', short:'BIR', city:'Birmingham', div:3, prestige:72, color:'#1d4ed8', accent:'#f8fafc', budget:2600000, stadium:'St Andrews' },
+              { id:'en_not', name:'Notts County', short:'NOT', city:'Londres', div:4, prestige:66, color:'#111827', accent:'#f8fafc', budget:1300000, stadium:'Meadow Lane' }
+            ]
+          },
+          'Espanha': {
+            cities: ['Madri', 'Barcelona', 'Sevilha', 'Valência'],
+            leagues: ['LaLiga', 'LaLiga 2', 'Primera Federación', 'Segunda Federación'],
+            clubs: [
+              { id:'es_rma', name:'Real Madrid', short:'RMA', city:'Madri', div:1, prestige:95, color:'#f8fafc', accent:'#eab308', budget:18000000, stadium:'Bernabéu' },
+              { id:'es_fcb', name:'FC Barcelona', short:'FCB', city:'Barcelona', div:1, prestige:94, color:'#1e3a8a', accent:'#b91c1c', budget:16000000, stadium:'Camp Nou' },
+              { id:'es_zar', name:'Real Zaragoza', short:'ZAR', city:'Madri', div:2, prestige:77, color:'#f8fafc', accent:'#1d4ed8', budget:3500000, stadium:'La Romareda' },
+              { id:'es_dep', name:'Deportivo LC', short:'DEP', city:'Sevilha', div:3, prestige:74, color:'#1d4ed8', accent:'#f8fafc', budget:2100000, stadium:'Riazor' },
+              { id:'es_num', name:'CD Numancia', short:'NUM', city:'Valência', div:4, prestige:65, color:'#dc2626', accent:'#1d4ed8', budget:950000, stadium:'Los Pajaritos' }
+            ]
+          },
+          'Portugal': {
+            cities: ['Lisboa', 'Porto', 'Braga'],
+            leagues: ['Liga Portugal', 'Liga Portugal 2', 'Liga 3', 'Campeonato de Portugal'],
+            clubs: [
+              { id:'pt_ben', name:'SL Benfica', short:'BEN', city:'Lisboa', div:1, prestige:88, color:'#dc2626', accent:'#f8fafc', budget:9500000, stadium:'Estádio da Luz' },
+              { id:'pt_fcp', name:'FC Porto', short:'FCP', city:'Porto', div:1, prestige:87, color:'#1d4ed8', accent:'#f8fafc', budget:9000000, stadium:'Dragão' },
+              { id:'pt_mar', name:'CS Marítimo', short:'MAR', city:'Porto', div:2, prestige:74, color:'#15803d', accent:'#dc2626', budget:2400000, stadium:'Barreiros' },
+              { id:'pt_aca', name:'Académica', short:'ACA', city:'Braga', div:3, prestige:69, color:'#09090b', accent:'#f8fafc', budget:1200000, stadium:'Cidade de Coimbra' },
+              { id:'pt_sal', name:'SC Salgueiros', short:'SAL', city:'Porto', div:4, prestige:63, color:'#dc2626', accent:'#f8fafc', budget:750000, stadium:'Vidal Pinheiro' }
+            ]
+          }
+        }
+      },
+      'América do Norte & Central': {
+        competitions: 'CONCACAF Champions Cup • Leagues Cup',
+        cups: 'Copa Nacional • Supercopa',
+        countries: {
+          'Estados Unidos': {
+            cities: ['Miami', 'Los Angeles', 'Nova York'],
+            leagues: ['MLS', 'USL Championship', 'USL League One', 'USL League Two'],
+            clubs: [
+              { id:'us_mia', name:'Inter Miami', short:'MIA', city:'Miami', div:1, prestige:84, color:'#ec4899', accent:'#09090b', budget:11000000, stadium:'Chase Stadium' },
+              { id:'us_lag', name:'LA Galaxy', short:'LAG', city:'Los Angeles', div:1, prestige:83, color:'#1e3a8a', accent:'#facc15', budget:10200000, stadium:'Dignity Arena' },
+              { id:'us_lou', name:'Louisville City', short:'LOU', city:'Nova York', div:2, prestige:71, color:'#7e22ce', accent:'#f8fafc', budget:2300000, stadium:'Lynn Family' },
+              { id:'us_ric', name:'Richmond Kickers', short:'RIC', city:'Miami', div:3, prestige:65, color:'#dc2626', accent:'#f8fafc', budget:1100000, stadium:'City Stadium' },
+              { id:'us_ver', name:'Vermont Green', short:'VER', city:'Nova York', div:4, prestige:60, color:'#15803d', accent:'#f8fafc', budget:700000, stadium:'Virtue Field' }
+            ]
+          },
+          'México': {
+            cities: ['Cidade do México', 'Monterrey', 'Guadalajara'],
+            leagues: ['Liga MX', 'Liga de Expansión', 'Liga Premier', 'Liga TDP'],
+            clubs: [
+              { id:'mx_ame', name:'Club América', short:'AME', city:'Cidade do México', div:1, prestige:86, color:'#facc15', accent:'#1e3a8a', budget:9200000, stadium:'Azteca' },
+              { id:'mx_mty', name:'CF Monterrey', short:'MTY', city:'Monterrey', div:1, prestige:85, color:'#1e3a8a', accent:'#f8fafc', budget:8800000, stadium:'BBVA' },
+              { id:'mx_atl', name:'Atlante FC', short:'ATL', city:'Cidade do México', div:2, prestige:73, color:'#dc2626', accent:'#1e3a8a', budget:2100000, stadium:'Azul' },
+              { id:'mx_ira', name:'CD Irapuato', short:'IRA', city:'Guadalajara', div:3, prestige:66, color:'#dc2626', accent:'#1e3a8a', budget:1050000, stadium:'Sergio León' },
+              { id:'mx_tap', name:'Tapatío B', short:'TAP', city:'Guadalajara', div:4, prestige:61, color:'#dc2626', accent:'#f8fafc', budget:700000, stadium:'Akron Jr' }
+            ]
+          }
+        }
+      },
+      'Ásia': {
+        competitions: 'AFC Champions League Elite • AFC Champions League Two',
+        cups: 'Copa do Rei • Supercopa Asiática',
+        countries: {
+          'Arábia Saudita': {
+            cities: ['Riad', 'Jidá'],
+            leagues: ['Saudi Pro League', 'First Division', 'Second Division', 'Third Division'],
+            clubs: [
+              { id:'sa_hil', name:'Al-Hilal', short:'HIL', city:'Riad', div:1, prestige:88, color:'#1d4ed8', accent:'#f8fafc', budget:16000000, stadium:'Kingdom Arena' },
+              { id:'sa_nas', name:'Al-Nassr', short:'NAS', city:'Riad', div:1, prestige:86, color:'#facc15', accent:'#1d4ed8', budget:15000000, stadium:'Al-Awwal' },
+              { id:'sa_qad', name:'Al-Qadsiah', short:'QAD', city:'Jidá', div:2, prestige:75, color:'#dc2626', accent:'#facc15', budget:4200000, stadium:'Prince Saud' },
+              { id:'sa_ans', name:'Al-Ansar', short:'ANS', city:'Jidá', div:3, prestige:66, color:'#15803d', accent:'#f8fafc', budget:1200000, stadium:'Al-Ansar Arena' },
+              { id:'sa_raj', name:'Al-Riyadh B', short:'RIY', city:'Riad', div:4, prestige:60, color:'#dc2626', accent:'#09090b', budget:750000, stadium:'Turki Arena' }
+            ]
+          },
+          'Japão': {
+            cities: ['Tóquio', 'Osaka', 'Yokohama'],
+            leagues: ['J1 League', 'J2 League', 'J3 League', 'JFL'],
+            clubs: [
+              { id:'jp_mar', name:'Yokohama FM', short:'YFM', city:'Yokohama', div:1, prestige:83, color:'#1d4ed8', accent:'#dc2626', budget:6800000, stadium:'Nissan Stadium' },
+              { id:'jp_kaw', name:'Kawasaki Frontale', short:'KAW', city:'Tóquio', div:1, prestige:82, color:'#38bdf8', accent:'#09090b', budget:6400000, stadium:'Todoroki' },
+              { id:'jp_shi', name:'Shimizu S-Pulse', short:'SHI', city:'Osaka', div:2, prestige:73, color:'#f97316', accent:'#1e3a8a', budget:2400000, stadium:'IAI Stadium' },
+              { id:'jp_oma', name:'Omiya Ardija', short:'OMI', city:'Tóquio', div:3, prestige:67, color:'#f97316', accent:'#111827', budget:1100000, stadium:'NACK5' },
+              { id:'jp_koc', name:'Kochi United', short:'KOC', city:'Osaka', div:4, prestige:60, color:'#15803d', accent:'#dc2626', budget:650000, stadium:'Haruno' }
+            ]
+          }
+        }
+      },
+      'África': {
+        competitions: 'CAF Champions League • CAF Confederation Cup',
+        cups: 'Copa Africana de Clubes • Supercopa CAF',
+        countries: {
+          'Egito': {
+            cities: ['Cairo', 'Alexandria'],
+            leagues: ['Egyptian Premier League', 'Second Division A', 'Second Division B', 'Third Division'],
+            clubs: [
+              { id:'eg_ahl', name:'Al Ahly', short:'AHL', city:'Cairo', div:1, prestige:85, color:'#dc2626', accent:'#f8fafc', budget:6200000, stadium:'Cairo Stadium' },
+              { id:'eg_zam', name:'Zamalek SC', short:'ZAM', city:'Cairo', div:1, prestige:82, color:'#f8fafc', accent:'#dc2626', budget:5400000, stadium:'Cairo Int.' },
+              { id:'eg_pet', name:'Petrojet', short:'PET', city:'Alexandria', div:2, prestige:70, color:'#1d4ed8', accent:'#dc2626', budget:1500000, stadium:'Suez Arena' },
+              { id:'eg_tan', name:'Tanta SC', short:'TAN', city:'Alexandria', div:3, prestige:64, color:'#facc15', accent:'#1d4ed8', budget:850000, stadium:'Tanta Stadium' },
+              { id:'eg_man', name:'Al Mansoura', short:'MAN', city:'Cairo', div:4, prestige:60, color:'#f97316', accent:'#09090b', budget:600000, stadium:'Mansoura Arena' }
+            ]
+          },
+          'Marrocos': {
+            cities: ['Casablanca', 'Rabat'],
+            leagues: ['Botola Pro', 'Botola 2', 'National', 'Amateurs 1'],
+            clubs: [
+              { id:'ma_wyd', name:'Wydad AC', short:'WYD', city:'Casablanca', div:1, prestige:83, color:'#dc2626', accent:'#f8fafc', budget:5100000, stadium:'Mohammed V' },
+              { id:'ma_raj', name:'Raja CA', short:'RAJ', city:'Casablanca', div:1, prestige:82, color:'#15803d', accent:'#f8fafc', budget:4900000, stadium:'Mohammed V' },
+              { id:'ma_kac', name:'KAC Kénitra', short:'KAC', city:'Rabat', div:2, prestige:69, color:'#15803d', accent:'#f8fafc', budget:1200000, stadium:'Municipal' },
+              { id:'ma_sta', name:'Stade Marocain', short:'STA', city:'Rabat', div:3, prestige:63, color:'#1d4ed8', accent:'#f8fafc', budget:750000, stadium:'Ahmed Chhoub' },
+              { id:'ma_wac2', name:'TAS Casablanca', short:'TAS', city:'Casablanca', div:4, prestige:59, color:'#1e3a8a', accent:'#facc15', budget:550000, stadium:'Larbi Zaouli' }
+            ]
+          }
+        }
+      },
+      'Oceania': {
+        competitions: 'OFC Champions League • Copa do Pacífico',
+        cups: 'Copa Nacional • Supercopa da Oceania',
+        countries: {
+          'Austrália': {
+            cities: ['Sydney', 'Melbourne'],
+            leagues: ['A-League', 'NPL 1', 'NPL 2', 'State League'],
+            clubs: [
+              { id:'au_syd', name:'Sydney FC', short:'SYD', city:'Sydney', div:1, prestige:79, color:'#38bdf8', accent:'#1e3a8a', budget:4200000, stadium:'Allianz Sydney' },
+              { id:'au_mel', name:'Melbourne City', short:'MEL', city:'Melbourne', div:1, prestige:78, color:'#38bdf8', accent:'#f8fafc', budget:4100000, stadium:'AAMI Park' },
+              { id:'au_api', name:'APIA Leichhardt', short:'API', city:'Sydney', div:2, prestige:66, color:'#1d4ed8', accent:'#facc15', budget:1050000, stadium:'Lambert Park' },
+              { id:'au_sou', name:'South Melbourne', short:'SMF', city:'Melbourne', div:3, prestige:64, color:'#1d4ed8', accent:'#f8fafc', budget:850000, stadium:'Lakeside' },
+              { id:'au_pre', name:'Preston Lions', short:'PRE', city:'Melbourne', div:4, prestige:59, color:'#dc2626', accent:'#f8fafc', budget:600000, stadium:'BT Connor' }
+            ]
+          },
+          'Nova Zelândia': {
+            cities: ['Auckland', 'Wellington'],
+            leagues: ['National League', 'Northern League', 'Central League', 'Southern League'],
+            clubs: [
+              { id:'nz_auk', name:'Auckland City', short:'AUC', city:'Auckland', div:1, prestige:77, color:'#1e3a8a', accent:'#f8fafc', budget:3100000, stadium:'Kiwitea St' },
+              { id:'nz_wel', name:'Wellington Phoenix', short:'WEL', city:'Wellington', div:1, prestige:76, color:'#facc15', accent:'#09090b', budget:3200000, stadium:'Sky Stadium' },
+              { id:'nz_bir', name:'Birkenhead Utd', short:'BIR', city:'Auckland', div:2, prestige:64, color:'#dc2626', accent:'#f8fafc', budget:800000, stadium:'Shepherds Park' },
+              { id:'nz_nap', name:'Napier City', short:'NAP', city:'Wellington', div:3, prestige:60, color:'#1d4ed8', accent:'#f8fafc', budget:600000, stadium:'Bluewater' },
+              { id:'nz_cas', name:'Cashmere Tech', short:'CAS', city:'Auckland', div:4, prestige:58, color:'#b91c1c', accent:'#09090b', budget:500000, stadium:'Garrick Park' }
+            ]
+          }
+        }
+      }
+    };
+
+    const CLUBS_DB = [];
+    Object.entries(WORLD_DB).forEach(([continent, cData]) => {
+      Object.entries(cData.countries).forEach(([country, coData]) => {
+        coData.clubs.forEach(club => {
+          CLUBS_DB.push({ ...club, continent, country });
+        });
+      });
+    });
+
+    function shieldSVG(club, size = 40) {
+      const c1 = club.color || '#0ea5e9';
+      const c2 = club.accent || '#f8fafc';
+      return `<svg width="${size}" height="${size}" viewBox="0 0 64 64" class="shrink-0 drop-shadow-md">
+        <path d="M32 4 L54 12 V30 C54 45 43 55 32 60 C21 55 10 45 10 30 V12 Z" fill="${c1}" stroke="${c2}" stroke-width="4"/>
+        <path d="M12 28 H52" stroke="${c2}" stroke-width="3" opacity="0.5"/>
+        <text x="32" y="39" text-anchor="middle" fill="${c2}" font-family="Orbitron, sans-serif" font-weight="900" font-size="14">${esc(club.short)}</text>
+      </svg>`;
     }
   </style>
 </head>
@@ -233,9 +446,9 @@
 
     // --- Estado ---
     const APP_META = {
-      version: 'BETA v0.1',
+      version: 'BETA v0.2',
       layoutLocked: true,
-      releaseChannel: 'Privado (Somente Criador)'
+      releaseChannel: 'GitHub Pages / Privado'
     };
 
     let screen = 'start'; // start | select | hub
@@ -247,8 +460,8 @@
       div: 1,
       continent: 'América do Sul',
       country: 'Brasil',
-      city: 'São Paulo',
-      selectedClubId: 'fla',
+      city: 'Rio de Janeiro',
+      selectedClubId: 'br_fla',
       rivalFriend: false
     };
 
@@ -453,7 +666,9 @@
 
           <div class="panel-blue w-full max-w-md rounded-2xl p-6 sm:p-7 space-y-5">
             <div class="rounded-xl border border-cyan-400/50 bg-slate-950/60 p-4 flex items-center gap-3.5">
-              <div class="w-12 h-12 rounded-xl bg-gradient-to-br from-cyan-300 to-blue-600 flex items-center justify-center font-hud font-black text-slate-950 text-sm shadow-lg">
+              <img src="./logo.png" alt="Logo AC MANAGER" class="w-12 h-12 rounded-xl object-contain bg-slate-900/70 p-1 border border-cyan-400/40"
+                onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
+              <div class="w-12 h-12 rounded-xl bg-gradient-to-br from-cyan-300 to-blue-600 hidden items-center justify-center font-hud font-black text-slate-950 text-sm shadow-lg">
                 AC
               </div>
               <div>
@@ -481,7 +696,20 @@
     }
 
     function renderSelect() {
-      const selClub = CLUBS_DB.find(c => c.id === selectState.selectedClubId) || CLUBS_DB[0];
+      const continents = Object.keys(WORLD_DB);
+      const contData = WORLD_DB[selectState.continent] || WORLD_DB['América do Sul'];
+      const countries = Object.keys(contData.countries);
+      if (!countries.includes(selectState.country)) selectState.country = countries[0];
+      const coData = contData.countries[selectState.country];
+      const cities = coData.cities || [];
+      if (!cities.includes(selectState.city)) selectState.city = cities[0];
+
+      const filteredClubs = coData.clubs.filter(c => c.div === selectState.div);
+      const listClubs = filteredClubs.length ? filteredClubs : coData.clubs;
+      const selClub = CLUBS_DB.find(c => c.id === selectState.selectedClubId) || { ...listClubs[0], continent: selectState.continent, country: selectState.country };
+      selectState.selectedClubId = selClub.id;
+      const leagueName = coData.leagues[selectState.div - 1] || `${selectState.div}ª Divisão`;
+
       return `
         <div class="min-h-screen max-w-6xl mx-auto p-4 sm:p-6 space-y-4">
           <header class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-cyan-400/20">
@@ -522,29 +750,29 @@
                   `).join('')}
                 </div>
                 <div class="px-3 py-2 rounded-xl bg-slate-950/60 border border-cyan-500/20 text-xs text-slate-200">
-                  Liga Selecionada: <strong>${selectState.div}ª Divisão — Série ${['A','B','C','D'][selectState.div-1]}</strong>
+                  Liga Selecionada: <strong>${selectState.div}ª Divisão — ${esc(leagueName)}</strong>
                 </div>
               </div>
 
               <div class="panel-blue rounded-2xl p-4 space-y-3">
-                <div class="text-[11px] font-hud uppercase text-amber-300 font-bold">3. Localização</div>
+                <div class="text-[11px] font-hud uppercase text-amber-300 font-bold">3. Localização (Todos os Continentes & Países)</div>
                 <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
                   <div>
                     <label class="text-[10px] font-hud text-slate-400 uppercase">Continente</label>
-                    <select onchange="selectState.continent=this.value" class="mt-1 w-full px-3 py-2 rounded-xl bg-slate-950 border border-cyan-500/35 text-white">
-                      <option>América do Sul</option><option>Europa</option>
+                    <select onchange="selectState.continent=this.value; selectState.country=''; selectState.city=''; renderAll()" class="mt-1 w-full px-3 py-2 rounded-xl bg-slate-950 border border-cyan-500/35 text-white">
+                      ${continents.map(ct => `<option value="${esc(ct)}" ${selectState.continent===ct?'selected':''}>${esc(ct)}</option>`).join('')}
                     </select>
                   </div>
                   <div>
                     <label class="text-[10px] font-hud text-slate-400 uppercase">País</label>
-                    <select onchange="selectState.country=this.value" class="mt-1 w-full px-3 py-2 rounded-xl bg-slate-950 border border-cyan-500/35 text-white">
-                      <option>Brasil</option><option>Inglaterra</option><option>Espanha</option>
+                    <select onchange="selectState.country=this.value; selectState.city=''; renderAll()" class="mt-1 w-full px-3 py-2 rounded-xl bg-slate-950 border border-cyan-500/35 text-white">
+                      ${countries.map(co => `<option value="${esc(co)}" ${selectState.country===co?'selected':''}>${esc(co)}</option>`).join('')}
                     </select>
                   </div>
                   <div>
                     <label class="text-[10px] font-hud text-slate-400 uppercase">Cidade</label>
                     <select onchange="selectState.city=this.value" class="mt-1 w-full px-3 py-2 rounded-xl bg-slate-950 border border-cyan-500/35 text-white">
-                      <option>São Paulo</option><option>Rio de Janeiro</option><option>Recife</option><option>Londres</option>
+                      ${cities.map(ci => `<option value="${esc(ci)}" ${selectState.city===ci?'selected':''}>${esc(ci)}</option>`).join('')}
                     </select>
                   </div>
                 </div>
@@ -552,13 +780,13 @@
 
               <div class="panel-blue rounded-2xl p-4 space-y-3">
                 <div class="flex justify-between text-[11px] font-hud uppercase font-bold">
-                  <span class="text-amber-300">4. Clubes Disponíveis (${selectState.country} • ${selectState.div}ª Divisão)</span>
-                  <span class="text-slate-400">${CLUBS_DB.length} opções</span>
+                  <span class="text-amber-300">4. Clubes Disponíveis (${esc(selectState.country)} • ${selectState.div}ª Divisão)</span>
+                  <span class="text-slate-400">${listClubs.length} opções</span>
                 </div>
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  ${CLUBS_DB.map(c => `
+                  ${listClubs.map(c => `
                     <button onclick="selectState.selectedClubId='${c.id}'; renderAll()" class="text-left p-3 rounded-xl flex items-center gap-3 cursor-pointer ${selectState.selectedClubId===c.id ? 'bg-cyan-500/20 border-2 border-cyan-300' : 'bg-slate-950/60 border border-cyan-500/20'}">
-                      <div class="w-10 h-10 rounded-xl flex items-center justify-center font-hud font-black text-xs text-white" style="background:${c.color}">${c.short}</div>
+                      ${shieldSVG(c, 40)}
                       <div>
                         <div class="font-bold text-sm text-white">${esc(c.name)}</div>
                         <div class="text-[11px] text-slate-400">${esc(c.city)} • Prestígio ${c.prestige}</div>
@@ -572,18 +800,18 @@
             <div class="panel-blue rounded-2xl p-5 flex flex-col justify-between gap-5 h-fit">
               <div class="space-y-4">
                 <div class="flex items-center gap-3">
-                  <div class="w-12 h-12 rounded-xl flex items-center justify-center font-hud font-black text-sm text-white shadow-lg" style="background:${selClub.color}">${selClub.short}</div>
+                  ${shieldSVG(selClub, 48)}
                   <div>
-                    <div class="text-[10px] font-hud text-cyan-300 uppercase">${selClub.continent} • ${selectState.div}ª Divisão</div>
+                    <div class="text-[10px] font-hud text-cyan-300 uppercase">${esc(selectState.continent)} • ${selectState.div}ª Divisão</div>
                     <div class="font-hud text-lg font-black text-white">${esc(selClub.name)}</div>
-                    <div class="text-xs text-slate-400">${esc(selClub.city)}, ${esc(selClub.country)}</div>
+                    <div class="text-xs text-slate-400">${esc(selClub.city)}, ${esc(selectState.country)}</div>
                   </div>
                 </div>
                 <div class="subpanel-blue rounded-xl p-3.5 text-xs space-y-2">
-                  <div class="font-hud text-[10px] text-amber-300 uppercase font-bold">Competições & Disputas</div>
-                  <div class="text-slate-300"><strong>Divisão Atual:</strong> ${selectState.div}ª Divisão</div>
-                  <div class="text-slate-300"><strong>Continentais:</strong> Copa Libertadores • Sul-Americana • Recopa</div>
-                  <div class="text-slate-300"><strong>Copas:</strong> Copa Nacional • Supercopa</div>
+                  <div class="font-hud text-[10px] text-amber-300 uppercase font-bold">Competições & Disputas (${esc(selectState.continent)})</div>
+                  <div class="text-slate-300"><strong>Divisão Atual:</strong> ${selectState.div}ª Divisão — ${esc(leagueName)}</div>
+                  <div class="text-slate-300"><strong>Continentais:</strong> ${esc(contData.competitions)}</div>
+                  <div class="text-slate-300"><strong>Copas:</strong> ${esc(contData.cups)}</div>
                 </div>
                 <label class="flex items-center gap-2.5 text-xs text-slate-200 subpanel-blue rounded-xl px-3.5 py-2.5 cursor-pointer">
                   <input type="checkbox" ${selectState.rivalFriend?'checked':''} onchange="selectState.rivalFriend=this.checked" class="accent-cyan-400" />

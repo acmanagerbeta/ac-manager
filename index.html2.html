@@ -1,0 +1,1108 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>AC MANAGER — Tactical & Club Edition</title>
+  <meta name="claude:search" content="Jogo de gerenciamento de futebol em português. O jogador escolhe ou cria um clube, define táticas, contrata jogadores, evolui a estrutura e disputa partidas rápidas." />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Dancing+Script:wght@700&family=Inter:wght@400;500;600;700;800&family=Orbitron:wght@600;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    /* =====================================================================
+       CAMADA 1: DESIGN TOKENS & ESTILOS BASE (CONGELADOS)
+       ===================================================================== */
+    :root {
+      --ac-bg-deep: #04101f;
+      --ac-bg-mid: #07192f;
+      --ac-bg-top: #0b2545;
+      --ac-panel-bg: rgba(10, 32, 62, 0.9);
+      --ac-panel-border: rgba(56, 189, 248, 0.35);
+      --ac-accent-cyan: #22d3ee;
+      --ac-accent-gold: #fde047;
+      --ac-text-main: #f1f5f9;
+      --ac-radius-lg: 16px;
+      --ac-radius-md: 12px;
+    }
+
+    body {
+      font-family: 'Inter', sans-serif;
+      background:
+        linear-gradient(rgba(14, 165, 233, 0.05) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(14, 165, 233, 0.05) 1px, transparent 1px),
+        radial-gradient(circle at 20% 10%, var(--ac-bg-top) 0%, var(--ac-bg-mid) 52%, var(--ac-bg-deep) 100%);
+      background-size: 40px 40px, 40px 40px, 100% 100%;
+      color: var(--ac-text-main);
+      min-height: 100vh;
+      overflow-x: hidden;
+    }
+    .font-hud {
+      font-family: 'Orbitron', 'Inter', sans-serif;
+      letter-spacing: 0.04em;
+    }
+    .font-mono-num { font-variant-numeric: tabular-nums; }
+    .panel-blue {
+      background: var(--ac-panel-bg);
+      border: 1px solid var(--ac-panel-border);
+      box-shadow: 0 18px 45px rgba(0, 0, 0, 0.45);
+      backdrop-filter: blur(10px);
+    }
+    .subpanel-blue {
+      background: rgba(7, 25, 49, 0.85);
+      border: 1px solid rgba(56, 189, 248, 0.25);
+    }
+    .btn-cyan {
+      background: linear-gradient(135deg, #22d3ee 0%, #06b6d4 55%, #0284c7 100%);
+      color: #031526;
+      box-shadow: 0 0 22px rgba(34, 211, 238, 0.35);
+      transition: all 0.16s ease;
+    }
+    .btn-cyan:hover { filter: brightness(1.08); transform: translateY(-1px); }
+    .btn-gold {
+      background: linear-gradient(135deg, #635f43 0%, #4b4931 100%);
+      border: 1px solid rgba(250, 204, 21, 0.65);
+      color: #fde047;
+      transition: all 0.16s ease;
+    }
+    .btn-gold:hover { filter: brightness(1.12); transform: translateY(-1px); }
+    .menu-item-active {
+      background: linear-gradient(90deg, #0ea5e9 0%, #1d4ed8 100%);
+      border: 1px solid rgba(125, 211, 252, 0.7);
+      box-shadow: 0 0 18px rgba(14, 165, 233, 0.4);
+      color: #ffffff;
+    }
+    .locker-bg {
+      background:
+        linear-gradient(180deg, rgba(4, 16, 31, 0.55), rgba(4, 12, 24, 0.78)),
+        url('./fundo.jpg') center/cover no-repeat fixed,
+        radial-gradient(circle at 50% 45%, rgba(6, 182, 212, 0.22), transparent 55%),
+        repeating-linear-gradient(90deg, #0b1628 0px, #0b1628 120px, #0f1f38 120px, #0f1f38 124px);
+    }
+    .pitch-horiz {
+      position: relative;
+      background:
+        repeating-linear-gradient(
+          90deg,
+          #16a34a 0%,
+          #16a34a 10%,
+          #15803d 10%,
+          #15803d 20%
+        );
+      border: 2px solid rgba(255, 255, 255, 0.75);
+      box-shadow: inset 0 0 40px rgba(0, 0, 0, 0.35);
+    }
+    .font-signature {
+      font-family: 'Dancing Script', cursive;
+    }
+    @keyframes signReveal {
+      from { clip-path: inset(0 100% 0 0); opacity: 0.4; }
+      to { clip-path: inset(0 0 0 0); opacity: 1; }
+    }
+    .animate-sign {
+      display: inline-block;
+      animation: signReveal 2.2s ease-in-out forwards;
+    }
+    .contract-bg {
+      background:
+        linear-gradient(180deg, rgba(4, 16, 31, 0.65), rgba(4, 12, 24, 0.85)),
+        url('./assinar.jpg') center/cover no-repeat;
+    }
+  </style>
+</head>
+<body class="antialiased">
+  <div id="app" class="min-h-screen w-full"></div>
+  <div id="modal-root" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4"></div>
+  <div id="toast-root" class="fixed bottom-4 right-4 z-[60] flex flex-col gap-2 pointer-events-none"></div>
+
+  <script>
+    /* =====================================================================
+       CAMADA 2: UTILITÁRIOS, ÁUDIO E NOTIFICAÇÕES
+       ===================================================================== */
+    const AC_UTILS = {
+      randInt: (a, b) => Math.floor(Math.random() * (b - a + 1)) + a,
+      clamp: (n, a, b) => Math.max(a, Math.min(b, n)),
+      formatAC: (v) => `AC$ ${Number(v || 0).toLocaleString('pt-BR')}`,
+      esc: (s) => String(s || '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]))
+    };
+
+    const SFX = {
+      on: true,
+      ctx: null,
+      beep(f = 560, d = 0.05) {
+        if (!this.on) return;
+        try {
+          if (!this.ctx) this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+          const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+          o.frequency.value = f; g.gain.value = 0.03;
+          o.connect(g); g.connect(this.ctx.destination);
+          o.start(); o.stop(this.ctx.currentTime + d);
+        } catch (e) {}
+      }
+    };
+
+    function toast(msg, type = 'info') {
+      const root = document.getElementById('toast-root');
+      if (!root) return;
+      const cls = type === 'ok' ? 'border-emerald-400/70 bg-emerald-950/95 text-emerald-200'
+        : type === 'warn' ? 'border-amber-400/70 bg-amber-950/95 text-amber-200'
+        : 'border-cyan-400/70 bg-slate-900/95 text-cyan-100';
+      const el = document.createElement('div');
+      el.className = `px-4 py-2.5 rounded-xl border text-xs font-hud font-bold shadow-xl ${cls}`;
+      el.textContent = msg;
+      root.appendChild(el);
+      setTimeout(() => el.remove(), 2600);
+    }
+
+    /* =====================================================================
+       CAMADA 3: BANCO DE DADOS MUNDIAL & FORMAÇÕES
+       ===================================================================== */
+    const AC_DB = {
+      WORLD: {
+        'América do Sul': {
+          competitions: 'Copa Libertadores • Copa Sul-Americana • Recopa Sul-Americana',
+          cups: 'Copa Nacional • Supercopa Nacional',
+          countries: {
+            'Brasil': {
+              cities: ['Rio de Janeiro', 'São Paulo', 'Belo Horizonte', 'Porto Alegre', 'Recife', 'Salvador', 'Fortaleza', 'Curitiba', 'Belém', 'Goiânia', 'Florianópolis', 'Natal'],
+              leagues: ['Série A', 'Série B', 'Série C', 'Série D'],
+              clubs: [
+                { id:'br_fla', name:'CR Flamengo', short:'FLA', city:'Rio de Janeiro', div:1, prestige:90, color:'#dc2626', accent:'#09090b', budget:9000000, stadium:'Arena Maracanã' },
+                { id:'br_pal', name:'SE Palmeiras', short:'PAL', city:'São Paulo', div:1, prestige:89, color:'#15803d', accent:'#f8fafc', budget:8600000, stadium:'Arena Allianz' },
+                { id:'br_spfc', name:'São Paulo FC', short:'SAO', city:'São Paulo', div:1, prestige:86, color:'#ef4444', accent:'#f8fafc', budget:7800000, stadium:'Arena Morumbi' },
+                { id:'br_cam', name:'Atlético Mineiro', short:'CAM', city:'Belo Horizonte', div:1, prestige:85, color:'#111827', accent:'#f8fafc', budget:7500000, stadium:'Arena MRV' },
+                { id:'br_santos', name:'Santos FC', short:'SAN', city:'São Paulo', div:2, prestige:82, color:'#f8fafc', accent:'#111827', budget:4200000, stadium:'Vila Belmiro' },
+                { id:'br_spt', name:'Sport Recife', short:'SPT', city:'Recife', div:2, prestige:78, color:'#b91c1c', accent:'#09090b', budget:3400000, stadium:'Ilha do Retiro' },
+                { id:'br_cea', name:'Ceará SC', short:'CEA', city:'Fortaleza', div:2, prestige:76, color:'#09090b', accent:'#f8fafc', budget:3000000, stadium:'Castelão' },
+                { id:'br_nau', name:'Clube Náutico', short:'NAU', city:'Recife', div:3, prestige:70, color:'#dc2626', accent:'#f8fafc', budget:1600000, stadium:'Aflitos' },
+                { id:'br_fig', name:'Figueirense FC', short:'FIG', city:'Curitiba', div:3, prestige:69, color:'#111827', accent:'#f8fafc', budget:1500000, stadium:'Scarpelli' },
+                { id:'br_stc', name:'Santa Cruz FC', short:'STC', city:'Recife', div:4, prestige:66, color:'#dc2626', accent:'#111827', budget:950000, stadium:'Arruda' },
+                { id:'br_por', name:'Portuguesa SP', short:'POR', city:'São Paulo', div:4, prestige:65, color:'#991b1b', accent:'#15803d', budget:900000, stadium:'Canindé' }
+              ]
+            },
+            'Argentina': {
+              cities: ['Buenos Aires', 'Rosário', 'Córdoba', 'La Plata', 'Mendoza', 'Santa Fe'],
+              leagues: ['Liga Profesional', 'Primera Nacional', 'Primera B', 'Torneo Federal'],
+              clubs: [
+                { id:'ar_riv', name:'River Plate', short:'RIV', city:'Buenos Aires', div:1, prestige:88, color:'#f8fafc', accent:'#dc2626', budget:7600000, stadium:'Monumental' },
+                { id:'ar_boc', name:'Boca Juniors', short:'BOC', city:'Buenos Aires', div:1, prestige:87, color:'#1d4ed8', accent:'#facc15', budget:7400000, stadium:'Bombonera' },
+                { id:'ar_qui', name:'Quilmes AC', short:'QUI', city:'Buenos Aires', div:2, prestige:73, color:'#f8fafc', accent:'#1e3a8a', budget:2100000, stadium:'Centenario' },
+                { id:'ar_cha', name:'Chacarita Jrs', short:'CHA', city:'Buenos Aires', div:3, prestige:68, color:'#dc2626', accent:'#09090b', budget:1200000, stadium:'San Martín' },
+                { id:'ar_olp', name:'Olimpo BB', short:'OLI', city:'Córdoba', div:4, prestige:64, color:'#facc15', accent:'#09090b', budget:800000, stadium:'Carminatti' }
+              ]
+            },
+            'Uruguai': {
+              cities: ['Montevidéu', 'Salto', 'Maldonado', 'Paysandú'],
+              leagues: ['Primera División', 'Segunda División', 'Primera Amateur', 'Liga Metropolitana'],
+              clubs: [
+                { id:'uy_pen', name:'CA Peñarol', short:'PEN', city:'Montevidéu', div:1, prestige:82, color:'#facc15', accent:'#09090b', budget:4500000, stadium:'Campeón del Siglo' },
+                { id:'uy_nac', name:'Nacional MVD', short:'NAC', city:'Montevidéu', div:1, prestige:81, color:'#1d4ed8', accent:'#dc2626', budget:4400000, stadium:'Parque Central' },
+                { id:'uy_ram', name:'Rampla Jrs', short:'RAM', city:'Montevidéu', div:2, prestige:70, color:'#dc2626', accent:'#15803d', budget:1300000, stadium:'Olímpico' },
+                { id:'uy_cer', name:'Cerro MVD', short:'CER', city:'Montevidéu', div:3, prestige:65, color:'#38bdf8', accent:'#f8fafc', budget:900000, stadium:'Tróccoli' },
+                { id:'uy_bas', name:'Basáñez', short:'BAS', city:'Montevidéu', div:4, prestige:61, color:'#dc2626', accent:'#09090b', budget:650000, stadium:'La Bombonera' }
+              ]
+            },
+            'Colômbia': {
+              cities: ['Bogotá', 'Medellín', 'Cali', 'Barranquilla'],
+              leagues: ['Categoría Primera A', 'Categoría Primera B', 'Primera C', 'Liga Regional'],
+              clubs: [
+                { id:'co_atl', name:'Atlético Nacional', short:'ATN', city:'Medellín', div:1, prestige:81, color:'#15803d', accent:'#f8fafc', budget:3900000, stadium:'Atanasio Girardot' },
+                { id:'co_mil', name:'Millonarios FC', short:'MIL', city:'Bogotá', div:1, prestige:80, color:'#1d4ed8', accent:'#f8fafc', budget:3600000, stadium:'El Campín' }
+              ]
+            },
+            'Chile': {
+              cities: ['Santiago', 'Valparaíso', 'Concepción', 'Viña del Mar'],
+              leagues: ['Primera División', 'Primera B', 'Segunda División', 'Tercera División'],
+              clubs: [
+                { id:'cl_col', name:'Colo-Colo', short:'COL', city:'Santiago', div:1, prestige:81, color:'#f8fafc', accent:'#09090b', budget:3800000, stadium:'Monumental Santiago' },
+                { id:'cl_uch', name:'Univ. de Chile', short:'UCH', city:'Santiago', div:1, prestige:80, color:'#1d4ed8', accent:'#dc2626', budget:3500000, stadium:'Nacional de Chile' }
+              ]
+            }
+          }
+        },
+        'Europa': {
+          competitions: 'UEFA Champions League • Europa League • Conference League • Supercopa',
+          cups: 'Copa Nacional • Supercopa Nacional',
+          countries: {
+            'Inglaterra': {
+              cities: ['Londres', 'Manchester', 'Liverpool', 'Birmingham', 'Leeds', 'Newcastle'],
+              leagues: ['Premier League', 'Championship', 'League One', 'League Two'],
+              clubs: [
+                { id:'en_ars', name:'Arsenal FC', short:'ARS', city:'Londres', div:1, prestige:91, color:'#dc2626', accent:'#f8fafc', budget:12000000, stadium:'Arena Londres' },
+                { id:'en_mci', name:'Manchester Blue', short:'MCB', city:'Manchester', div:1, prestige:93, color:'#38bdf8', accent:'#f8fafc', budget:15000000, stadium:'Etihad Arena' },
+                { id:'en_liv', name:'Liverpool FC', short:'LIV', city:'Liverpool', div:1, prestige:91, color:'#b91c1c', accent:'#facc15', budget:12500000, stadium:'Anfield' },
+                { id:'en_lee', name:'Leeds United', short:'LEE', city:'Manchester', div:2, prestige:80, color:'#f8fafc', accent:'#eab308', budget:5800000, stadium:'Elland Road' },
+                { id:'en_bir', name:'Birmingham City', short:'BIR', city:'Birmingham', div:3, prestige:72, color:'#1d4ed8', accent:'#f8fafc', budget:2600000, stadium:'St Andrews' },
+                { id:'en_not', name:'Notts County', short:'NOT', city:'Londres', div:4, prestige:66, color:'#111827', accent:'#f8fafc', budget:1300000, stadium:'Meadow Lane' }
+              ]
+            },
+            'Espanha': {
+              cities: ['Madri', 'Barcelona', 'Sevilha', 'Valência', 'Bilbao', 'Zaragoza'],
+              leagues: ['LaLiga', 'LaLiga 2', 'Primera Federación', 'Segunda Federación'],
+              clubs: [
+                { id:'es_rma', name:'Real Madrid', short:'RMA', city:'Madri', div:1, prestige:95, color:'#f8fafc', accent:'#eab308', budget:18000000, stadium:'Bernabéu' },
+                { id:'es_fcb', name:'FC Barcelona', short:'FCB', city:'Barcelona', div:1, prestige:94, color:'#1e3a8a', accent:'#b91c1c', budget:16000000, stadium:'Camp Nou' },
+                { id:'es_zar', name:'Real Zaragoza', short:'ZAR', city:'Madri', div:2, prestige:77, color:'#f8fafc', accent:'#1d4ed8', budget:3500000, stadium:'La Romareda' },
+                { id:'es_dep', name:'Deportivo LC', short:'DEP', city:'Sevilha', div:3, prestige:74, color:'#1d4ed8', accent:'#f8fafc', budget:2100000, stadium:'Riazor' },
+                { id:'es_num', name:'CD Numancia', short:'NUM', city:'Valência', div:4, prestige:65, color:'#dc2626', accent:'#1d4ed8', budget:950000, stadium:'Los Pajaritos' }
+              ]
+            },
+            'Portugal': {
+              cities: ['Lisboa', 'Porto', 'Braga', 'Coimbra', 'Guimarães'],
+              leagues: ['Liga Portugal', 'Liga Portugal 2', 'Liga 3', 'Campeonato de Portugal'],
+              clubs: [
+                { id:'pt_ben', name:'SL Benfica', short:'BEN', city:'Lisboa', div:1, prestige:88, color:'#dc2626', accent:'#f8fafc', budget:9500000, stadium:'Estádio da Luz' },
+                { id:'pt_fcp', name:'FC Porto', short:'FCP', city:'Porto', div:1, prestige:87, color:'#1d4ed8', accent:'#f8fafc', budget:9000000, stadium:'Dragão' },
+                { id:'pt_mar', name:'CS Marítimo', short:'MAR', city:'Porto', div:2, prestige:74, color:'#15803d', accent:'#dc2626', budget:2400000, stadium:'Barreiros' },
+                { id:'pt_aca', name:'Académica', short:'ACA', city:'Braga', div:3, prestige:69, color:'#09090b', accent:'#f8fafc', budget:1200000, stadium:'Cidade de Coimbra' },
+                { id:'pt_sal', name:'SC Salgueiros', short:'SAL', city:'Porto', div:4, prestige:63, color:'#dc2626', accent:'#f8fafc', budget:750000, stadium:'Vidal Pinheiro' }
+              ]
+            }
+          }
+        },
+        'América do Norte & Central': {
+          competitions: 'CONCACAF Champions Cup • Leagues Cup',
+          cups: 'Copa Nacional • Supercopa',
+          countries: {
+            'Estados Unidos': {
+              cities: ['Miami', 'Los Angeles', 'Nova York'],
+              leagues: ['MLS', 'USL Championship', 'USL League One', 'USL League Two'],
+              clubs: [
+                { id:'us_mia', name:'Inter Miami', short:'MIA', city:'Miami', div:1, prestige:84, color:'#ec4899', accent:'#09090b', budget:11000000, stadium:'Chase Stadium' },
+                { id:'us_lag', name:'LA Galaxy', short:'LAG', city:'Los Angeles', div:1, prestige:83, color:'#1e3a8a', accent:'#facc15', budget:10200000, stadium:'Dignity Arena' },
+                { id:'us_lou', name:'Louisville City', short:'LOU', city:'Nova York', div:2, prestige:71, color:'#7e22ce', accent:'#f8fafc', budget:2300000, stadium:'Lynn Family' },
+                { id:'us_ric', name:'Richmond Kickers', short:'RIC', city:'Miami', div:3, prestige:65, color:'#dc2626', accent:'#f8fafc', budget:1100000, stadium:'City Stadium' },
+                { id:'us_ver', name:'Vermont Green', short:'VER', city:'Nova York', div:4, prestige:60, color:'#15803d', accent:'#f8fafc', budget:700000, stadium:'Virtue Field' }
+              ]
+            },
+            'Itália': {
+              cities: ['Milão', 'Turim', 'Roma', 'Nápoles', 'Florença'],
+              leagues: ['Serie A', 'Serie B', 'Serie C', 'Serie D'],
+              clubs: [
+                { id:'it_mil', name:'AC Milano', short:'MIL', city:'Milão', div:1, prestige:90, color:'#dc2626', accent:'#09090b', budget:11500000, stadium:'San Siro' },
+                { id:'it_juv', name:'Juventus FC', short:'JUV', city:'Turim', div:1, prestige:89, color:'#09090b', accent:'#f8fafc', budget:11000000, stadium:'Allianz Stadium' }
+              ]
+            },
+            'Alemanha': {
+              cities: ['Munique', 'Dortmund', 'Berlim', 'Hamburgo', 'Leipzig'],
+              leagues: ['Bundesliga', '2. Bundesliga', '3. Liga', 'Regionalliga'],
+              clubs: [
+                { id:'de_bay', name:'Bayern Munique', short:'BAY', city:'Munique', div:1, prestige:93, color:'#dc2626', accent:'#f8fafc', budget:14500000, stadium:'Allianz Arena' },
+                { id:'de_bvb', name:'Borussia Dortmund', short:'BVB', city:'Dortmund', div:1, prestige:89, color:'#facc15', accent:'#09090b', budget:10500000, stadium:'Signal Iduna Park' }
+              ]
+            },
+            'França': {
+              cities: ['Paris', 'Marselha', 'Lyon', 'Mônaco', 'Lille'],
+              leagues: ['Ligue 1', 'Ligue 2', 'National', 'National 2'],
+              clubs: [
+                { id:'fr_psg', name:'Paris Saint', short:'PSG', city:'Paris', div:1, prestige:92, color:'#1e3a8a', accent:'#dc2626', budget:15000000, stadium:'Parc des Princes' },
+                { id:'fr_om', name:'Olympique Marselha', short:'OM', city:'Marselha', div:1, prestige:85, color:'#38bdf8', accent:'#f8fafc', budget:7800000, stadium:'Vélodrome' }
+              ]
+            }
+          }
+        },
+        'Ásia': {
+          competitions: 'AFC Champions League Elite • AFC Champions League Two',
+          cups: 'Copa do Rei • Supercopa Asiática',
+          countries: {
+            'Arábia Saudita': {
+              cities: ['Riad', 'Jidá'],
+              leagues: ['Saudi Pro League', 'First Division', 'Second Division', 'Third Division'],
+              clubs: [
+                { id:'sa_hil', name:'Al-Hilal', short:'HIL', city:'Riad', div:1, prestige:88, color:'#1d4ed8', accent:'#f8fafc', budget:16000000, stadium:'Kingdom Arena' },
+                { id:'sa_nas', name:'Al-Nassr', short:'NAS', city:'Riad', div:1, prestige:86, color:'#facc15', accent:'#1d4ed8', budget:15000000, stadium:'Al-Awwal' },
+                { id:'sa_qad', name:'Al-Qadsiah', short:'QAD', city:'Jidá', div:2, prestige:75, color:'#dc2626', accent:'#facc15', budget:4200000, stadium:'Prince Saud' },
+                { id:'sa_ans', name:'Al-Ansar', short:'ANS', city:'Jidá', div:3, prestige:66, color:'#15803d', accent:'#f8fafc', budget:1200000, stadium:'Al-Ansar Arena' },
+                { id:'sa_raj', name:'Al-Riyadh B', short:'RIY', city:'Riad', div:4, prestige:60, color:'#dc2626', accent:'#09090b', budget:750000, stadium:'Turki Arena' }
+              ]
+            },
+            'Japão': {
+              cities: ['Tóquio', 'Osaka', 'Yokohama'],
+              leagues: ['J1 League', 'J2 League', 'J3 League', 'JFL'],
+              clubs: [
+                { id:'jp_mar', name:'Yokohama FM', short:'YFM', city:'Yokohama', div:1, prestige:83, color:'#1d4ed8', accent:'#dc2626', budget:6800000, stadium:'Nissan Stadium' },
+                { id:'jp_kaw', name:'Kawasaki Frontale', short:'KAW', city:'Tóquio', div:1, prestige:82, color:'#38bdf8', accent:'#09090b', budget:6400000, stadium:'Todoroki' },
+                { id:'jp_shi', name:'Shimizu S-Pulse', short:'SHI', city:'Osaka', div:2, prestige:73, color:'#f97316', accent:'#1e3a8a', budget:2400000, stadium:'IAI Stadium' },
+                { id:'jp_oma', name:'Omiya Ardija', short:'OMI', city:'Tóquio', div:3, prestige:67, color:'#f97316', accent:'#111827', budget:1100000, stadium:'NACK5' },
+                { id:'jp_koc', name:'Kochi United', short:'KOC', city:'Osaka', div:4, prestige:60, color:'#15803d', accent:'#dc2626', budget:650000, stadium:'Haruno' }
+              ]
+            }
+          }
+        },
+        'África': {
+          competitions: 'CAF Champions League • CAF Confederation Cup',
+          cups: 'Copa Africana de Clubes • Supercopa CAF',
+          countries: {
+            'Egito': {
+              cities: ['Cairo', 'Alexandria'],
+              leagues: ['Egyptian Premier League', 'Second Division A', 'Second Division B', 'Third Division'],
+              clubs: [
+                { id:'eg_ahl', name:'Al Ahly', short:'AHL', city:'Cairo', div:1, prestige:85, color:'#dc2626', accent:'#f8fafc', budget:6200000, stadium:'Cairo Stadium' },
+                { id:'eg_zam', name:'Zamalek SC', short:'ZAM', city:'Cairo', div:1, prestige:82, color:'#f8fafc', accent:'#dc2626', budget:5400000, stadium:'Cairo Int.' },
+                { id:'eg_pet', name:'Petrojet', short:'PET', city:'Alexandria', div:2, prestige:70, color:'#1d4ed8', accent:'#dc2626', budget:1500000, stadium:'Suez Arena' },
+                { id:'eg_tan', name:'Tanta SC', short:'TAN', city:'Alexandria', div:3, prestige:64, color:'#facc15', accent:'#1d4ed8', budget:850000, stadium:'Tanta Stadium' },
+                { id:'eg_man', name:'Al Mansoura', short:'MAN', city:'Cairo', div:4, prestige:60, color:'#f97316', accent:'#09090b', budget:600000, stadium:'Mansoura Arena' }
+              ]
+            },
+            'Marrocos': {
+              cities: ['Casablanca', 'Rabat'],
+              leagues: ['Botola Pro', 'Botola 2', 'National', 'Amateurs 1'],
+              clubs: [
+                { id:'ma_wyd', name:'Wydad AC', short:'WYD', city:'Casablanca', div:1, prestige:83, color:'#dc2626', accent:'#f8fafc', budget:5100000, stadium:'Mohammed V' },
+                { id:'ma_raj', name:'Raja CA', short:'RAJ', city:'Casablanca', div:1, prestige:82, color:'#15803d', accent:'#f8fafc', budget:4900000, stadium:'Mohammed V' },
+                { id:'ma_kac', name:'KAC Kénitra', short:'KAC', city:'Rabat', div:2, prestige:69, color:'#15803d', accent:'#f8fafc', budget:1200000, stadium:'Municipal' },
+                { id:'ma_sta', name:'Stade Marocain', short:'STA', city:'Rabat', div:3, prestige:63, color:'#1d4ed8', accent:'#f8fafc', budget:750000, stadium:'Ahmed Chhoub' },
+                { id:'ma_wac2', name:'TAS Casablanca', short:'TAS', city:'Casablanca', div:4, prestige:59, color:'#1e3a8a', accent:'#facc15', budget:550000, stadium:'Larbi Zaouli' }
+              ]
+            }
+          }
+        },
+        'Oceania': {
+          competitions: 'OFC Champions League • Copa do Pacífico',
+          cups: 'Copa Nacional • Supercopa da Oceania',
+          countries: {
+            'Austrália': {
+              cities: ['Sydney', 'Melbourne'],
+              leagues: ['A-League', 'NPL 1', 'NPL 2', 'State League'],
+              clubs: [
+                { id:'au_syd', name:'Sydney FC', short:'SYD', city:'Sydney', div:1, prestige:79, color:'#38bdf8', accent:'#1e3a8a', budget:4200000, stadium:'Allianz Sydney' },
+                { id:'au_mel', name:'Melbourne City', short:'MEL', city:'Melbourne', div:1, prestige:78, color:'#38bdf8', accent:'#f8fafc', budget:4100000, stadium:'AAMI Park' },
+                { id:'au_api', name:'APIA Leichhardt', short:'API', city:'Sydney', div:2, prestige:66, color:'#1d4ed8', accent:'#facc15', budget:1050000, stadium:'Lambert Park' },
+                { id:'au_sou', name:'South Melbourne', short:'SMF', city:'Melbourne', div:3, prestige:64, color:'#1d4ed8', accent:'#f8fafc', budget:850000, stadium:'Lakeside' },
+                { id:'au_pre', name:'Preston Lions', short:'PRE', city:'Melbourne', div:4, prestige:59, color:'#dc2626', accent:'#f8fafc', budget:600000, stadium:'BT Connor' }
+              ]
+            },
+            'Nova Zelândia': {
+              cities: ['Auckland', 'Wellington'],
+              leagues: ['National League', 'Northern League', 'Central League', 'Southern League'],
+              clubs: [
+                { id:'nz_auk', name:'Auckland City', short:'AUC', city:'Auckland', div:1, prestige:77, color:'#1e3a8a', accent:'#f8fafc', budget:3100000, stadium:'Kiwitea St' },
+                { id:'nz_wel', name:'Wellington Phoenix', short:'WEL', city:'Wellington', div:1, prestige:76, color:'#facc15', accent:'#09090b', budget:3200000, stadium:'Sky Stadium' },
+                { id:'nz_bir', name:'Birkenhead Utd', short:'BIR', city:'Auckland', div:2, prestige:64, color:'#dc2626', accent:'#f8fafc', budget:800000, stadium:'Shepherds Park' },
+                { id:'nz_nap', name:'Napier City', short:'NAP', city:'Wellington', div:3, prestige:60, color:'#1d4ed8', accent:'#f8fafc', budget:600000, stadium:'Bluewater' },
+                { id:'nz_cas', name:'Cashmere Tech', short:'CAS', city:'Auckland', div:4, prestige:58, color:'#b91c1c', accent:'#09090b', budget:500000, stadium:'Garrick Park' }
+              ]
+            }
+          }
+        }
+      },
+      FORMATIONS: {
+        '4-3-3': [[8,50,'GOL'], [24,18,'LE'], [22,38,'ZAG'], [22,62,'ZAG'], [24,82,'LD'], [52,50,'VOL'], [62,28,'MC'], [62,72,'MEI'], [84,20,'PE'], [88,50,'ATA'], [84,80,'PD']],
+        '4-3-3 (Falso 9)': [[8,50,'GOL'], [24,18,'LE'], [22,38,'ZAG'], [22,62,'ZAG'], [24,82,'LD'], [50,50,'VOL'], [62,28,'MC'], [62,72,'MEI'], [84,18,'PE'], [78,50,'MEI'], [84,82,'PD']],
+        '4-4-2': [[8,50,'GOL'], [24,18,'LE'], [22,38,'ZAG'], [22,62,'ZAG'], [24,82,'LD'], [52,20,'ME'], [50,40,'VOL'], [50,60,'MC'], [52,80,'MD'], [82,36,'ATA'], [82,64,'ATA']],
+        '4-4-2 Losango': [[8,50,'GOL'], [24,18,'LE'], [22,38,'ZAG'], [22,62,'ZAG'], [24,82,'LD'], [44,50,'VOL'], [58,28,'MC'], [58,72,'MC'], [68,50,'MEI'], [84,36,'ATA'], [84,64,'ATA']],
+        '4-2-3-1': [[8,50,'GOL'], [24,18,'LE'], [22,38,'ZAG'], [22,62,'ZAG'], [24,82,'LD'], [45,36,'VOL'], [45,64,'VOL'], [66,22,'PE'], [66,50,'MEI'], [66,78,'PD'], [86,50,'ATA']],
+        '4-2-2-2': [[8,50,'GOL'], [24,18,'LE'], [22,38,'ZAG'], [22,62,'ZAG'], [24,82,'LD'], [45,36,'VOL'], [45,64,'VOL'], [66,28,'MEI'], [66,72,'MEI'], [84,36,'ATA'], [84,64,'ATA']],
+        '3-5-2': [[8,50,'GOL'], [22,26,'ZAG'], [20,50,'ZAG'], [22,74,'ZAG'], [48,14,'LE'], [48,38,'VOL'], [48,62,'MC'], [48,86,'LD'], [64,50,'MEI'], [84,36,'ATA'], [84,64,'ATA']],
+        '3-4-3': [[8,50,'GOL'], [22,26,'ZAG'], [20,50,'ZAG'], [22,74,'ZAG'], [50,18,'LE'], [50,40,'MC'], [50,60,'MC'], [50,82,'LD'], [82,22,'PE'], [86,50,'ATA'], [82,78,'PD']],
+        '3-4-2-1': [[8,50,'GOL'], [22,26,'ZAG'], [20,50,'ZAG'], [22,74,'ZAG'], [50,18,'LE'], [48,40,'VOL'], [48,60,'MC'], [50,82,'LD'], [68,34,'MEI'], [68,66,'MEI'], [86,50,'ATA']],
+        '5-3-2': [[8,50,'GOL'], [26,14,'LE'], [22,32,'ZAG'], [20,50,'ZAG'], [22,68,'ZAG'], [26,86,'LD'], [52,28,'MC'], [50,50,'VOL'], [52,72,'MC'], [84,36,'ATA'], [84,64,'ATA']],
+        '5-4-1': [[8,50,'GOL'], [26,14,'LE'], [22,32,'ZAG'], [20,50,'ZAG'], [22,68,'ZAG'], [26,86,'LD'], [52,20,'ME'], [50,40,'VOL'], [50,60,'MC'], [52,80,'MD'], [84,50,'ATA']],
+        '4-1-4-1': [[8,50,'GOL'], [24,18,'LE'], [22,38,'ZAG'], [22,62,'ZAG'], [24,82,'LD'], [42,50,'VOL'], [62,18,'ME'], [60,40,'MC'], [60,60,'MC'], [62,82,'MD'], [86,50,'ATA']],
+        '4-3-2-1': [[8,50,'GOL'], [24,18,'LE'], [22,38,'ZAG'], [22,62,'ZAG'], [24,82,'LD'], [46,28,'MC'], [44,50,'VOL'], [46,72,'MC'], [66,34,'MEI'], [66,66,'MEI'], [86,50,'ATA']]
+      },
+      ALL_CLUBS: []
+    };
+
+    Object.entries(AC_DB.WORLD).forEach(([continent, cData]) => {
+      Object.entries(cData.countries).forEach(([country, coData]) => {
+        coData.clubs.forEach(club => AC_DB.ALL_CLUBS.push({ ...club, continent, country }));
+      });
+    });
+
+    function shieldSVG(club, size = 40) {
+      const c1 = club.color || '#0ea5e9', c2 = club.accent || '#f8fafc';
+      const shape = club.shape || 'classic';
+      const icon = club.icon || 'none';
+      const shapes = {
+        classic: `<path d="M32 4 L54 12 V30 C54 45 43 55 32 60 C21 55 10 45 10 30 V12 Z" fill="${c1}" stroke="${c2}" stroke-width="4"/>`,
+        english: `<path d="M12 6 H52 V28 C52 44 39 54 32 60 C25 54 12 44 12 28 Z" fill="${c1}" stroke="${c2}" stroke-width="4"/>`,
+        circle: `<circle cx="32" cy="32" r="26" fill="${c1}" stroke="${c2}" stroke-width="4"/>`,
+        hexagon: `<polygon points="32,4 56,17 56,47 32,60 8,47 8,17" fill="${c1}" stroke="${c2}" stroke-width="4"/>`,
+        shield2: `<path d="M32 5 L55 15 L49 46 L32 59 L15 46 L9 15 Z" fill="${c1}" stroke="${c2}" stroke-width="4"/>`
+      };
+      const icons = {
+        none: '',
+        star: `<text x="32" y="22" text-anchor="middle" fill="${c2}" font-size="13">★</text>`,
+        crown: `<text x="32" y="22" text-anchor="middle" fill="${c2}" font-size="13">♛</text>`,
+        wings: `<path d="M16 20 Q24 14 32 20 Q40 14 48 20 Q40 24 32 22 Q24 24 16 20 Z" fill="${c2}" opacity="0.9"/>`,
+        swords: `<text x="32" y="22" text-anchor="middle" fill="${c2}" font-size="12">⚔</text>`,
+        bolt: `<text x="32" y="22" text-anchor="middle" fill="${c2}" font-size="13">⚡</text>`,
+        ball: `<circle cx="32" cy="18" r="5" fill="${c2}" opacity="0.9"/>`,
+        inner: `<circle cx="32" cy="32" r="16" fill="none" stroke="${c2}" stroke-width="2" opacity="0.55"/>`
+      };
+      return `<svg width="${size}" height="${size}" viewBox="0 0 64 64" class="shrink-0 drop-shadow-md">
+        ${shapes[shape] || shapes.classic}
+        <path d="M12 28 H52" stroke="${c2}" stroke-width="3" opacity="0.35"/>
+        ${icons[icon] || ''}
+        <text x="32" y="42" text-anchor="middle" fill="${c2}" font-family="Orbitron, sans-serif" font-weight="900" font-size="14">${AC_UTILS.esc(club.short)}</text>
+      </svg>`;
+    }
+
+    function kitSVG(kit, short, size = 110) {
+      const p = kit.primary || '#0ea5e9', s = kit.secondary || '#f8fafc', style = kit.style || 'solid';
+      const uid = 'k_' + Math.random().toString(36).slice(2, 8);
+      let pattern = '';
+      if (style === 'vstripes') {
+        pattern = `<rect x="26" y="14" width="10" height="72" fill="${s}"/><rect x="46" y="14" width="10" height="72" fill="${s}"/><rect x="66" y="14" width="10" height="72" fill="${s}"/>`;
+      } else if (style === 'hstripes') {
+        pattern = `<rect x="10" y="30" width="80" height="10" fill="${s}"/><rect x="10" y="50" width="80" height="10" fill="${s}"/><rect x="10" y="70" width="80" height="10" fill="${s}"/>`;
+      } else if (style === 'sash') {
+        pattern = `<polygon points="18,12 36,12 82,86 64,86" fill="${s}"/>`;
+      } else if (style === 'half') {
+        pattern = `<rect x="50" y="10" width="40" height="80" fill="${s}"/>`;
+      } else if (style === 'sleeves') {
+        pattern = `<polygon points="10,28 28,14 30,40 16,48" fill="${s}"/><polygon points="90,28 72,14 70,40 84,48" fill="${s}"/>`;
+      }
+      const clipPath = `M32 14 H68 L90 28 L82 46 L70 40 V86 H30 V40 L18 46 L10 28 Z`;
+      return `<svg width="${size}" height="${size}" viewBox="0 0 100 100" class="drop-shadow-lg mx-auto">
+        <defs><clipPath id="${uid}"><path d="${clipPath}"/></clipPath></defs>
+        <g clip-path="url(#${uid})">
+          <rect x="0" y="0" width="100" height="100" fill="${p}"/>
+          ${pattern}
+        </g>
+        <path d="${clipPath}" fill="none" stroke="rgba(255,255,255,0.65)" stroke-width="2.5" stroke-linejoin="round"/>
+        <path d="M39 14 Q50 25 61 14" fill="none" stroke="${s}" stroke-width="4"/>
+        <text x="50" y="56" text-anchor="middle" fill="${style === 'solid' || style === 'sleeves' ? s : '#0f172a'}" font-family="Orbitron, sans-serif" font-weight="900" font-size="11" opacity="0.9">${AC_UTILS.esc((short || 'AC').slice(0,3).toUpperCase())}</text>
+      </svg>`;
+    }
+
+    /* =====================================================================
+       CAMADA 4: MOTOR DO JOGO & ESTADO (ISOLADO DO DOM)
+       ===================================================================== */
+    const FIRST = ['Monteiro','Almeida','Oliveira','Cavalcanti','Dias','Pereira','Barbosa','Santos','Carvalho','Silva','Costa','Souza'];
+    const AC_ENGINE = {
+      createSquad(baseOvr = 84) {
+        const posList = ['GOL','LE','ZAG','ZAG','LD','VOL','MC','MEI','PE','ATA','PD','GOL','ZAG','MC','ATA'];
+        return posList.map((pos, i) => {
+          const ovr = AC_UTILS.clamp(baseOvr + AC_UTILS.randInt(-5, 4), 70, 92);
+          return { id: `p_${i}`, name: FIRST[i % FIRST.length], pos, age: AC_UTILS.randInt(19, 31), ovr, salary: ovr * 220, value: ovr * 18000, starter: i < 11, goals: 0 };
+        });
+      },
+      createMarket() {
+        const posList = ['GOL','ZAG','LE','LD','VOL','MC','MEI','PE','PD','ATA'];
+        return Array.from({ length: 16 }, (_, i) => {
+          const ovr = AC_UTILS.randInt(72, 90);
+          return { id: `m_${i}`, name: `${FIRST[(i + 3) % FIRST.length]} ${AC_UTILS.randInt(10, 99)}`, club: AC_DB.ALL_CLUBS[i % AC_DB.ALL_CLUBS.length].name, pos: posList[i % posList.length], age: AC_UTILS.randInt(18, 32), ovr, salary: ovr * 240, value: ovr * 22000 };
+        });
+      }
+    };
+
+    const APP_META = { version: 'BETA v0.3', layoutLocked: true, releaseChannel: 'Modular SPA + Hash Router' };
+    const initialClub = AC_DB.ALL_CLUBS.find(c => c.id === 'en_ars') || AC_DB.ALL_CLUBS[0];
+
+    const AC_STATE = {
+      bgTheme: 0,
+      select: {
+        mode: 'existing',
+        div: 1,
+        continent: 'América do Sul',
+        country: 'Brasil',
+        city: 'Rio de Janeiro',
+        selectedClubId: 'br_fla',
+        rivalFriend: false,
+        custom: {
+          name: 'AC União FC',
+          short: 'ACU',
+          color: '#0ea5e9',
+          accent: '#f8fafc',
+          stadium: 'Arena AC',
+          budget: 1500000,
+          shape: 'classic',
+          icon: 'star',
+          kit1: { style: 'solid', primary: '#0ea5e9', secondary: '#f8fafc' },
+          kit2: { style: 'sash', primary: '#f8fafc', secondary: '#0ea5e9' }
+        }
+      },
+      market: { sector: 'ALL', sortKey: 'ovr', sortDir: 'desc' },
+      game: {
+        managerName: 'Técnico',
+        club: { ...initialClub },
+        budget: 8080000,
+        round: 2,
+        formation: '4-3-3',
+        mentality: 'Equilibrado',
+        stadiumLv: 1, ctLv: 1, youthLv: 1, inboxCount: 2,
+        squad: AC_ENGINE.createSquad(84),
+        market: AC_ENGINE.createMarket(),
+        inbox: [
+          { title: 'Boas-vindas da Diretoria', body: 'O conselho espera uma temporada competitiva em todas as frentes.' },
+          { title: 'Relatório do Departamento Médico', body: 'Todo o elenco principal está 100% liberado para a próxima rodada.' }
+        ]
+      }
+    };
+
+    /* =====================================================================
+       CAMADA 5: ROTEADOR (HASH ROUTER — PÁGINAS INDEPENDENTES)
+       ===================================================================== */
+    const AC_ROUTER = {
+      current: { screen: 'start', tab: 'infra' },
+      navigate(screen, tab = 'infra') {
+        this.current = { screen, tab };
+        const hash = screen === 'hub' ? `#hub-${tab}` : `#${screen}`;
+        if (window.location.hash !== hash) window.location.hash = hash;
+        AC_UI.render();
+      },
+      syncFromHash() {
+        const parts = (window.location.hash || '#start').replace(/^#/, '').split('-');
+        const screen = ['start', 'select', 'custom', 'hub'].includes(parts[0]) ? parts[0] : 'start';
+        const tab = parts[1] || 'infra';
+        this.current = { screen, tab };
+        AC_UI.render();
+      }
+    };
+
+    /* =====================================================================
+       CAMADA 6: AÇÕES DO JOGO & VIEWS
+       ===================================================================== */
+    function startCareer(clubId) {
+      SFX.beep(640);
+      const s = AC_STATE.select;
+      const g = AC_STATE.game;
+      let targetClub;
+      if (s.mode === 'custom') {
+        const cm = s.custom;
+        targetClub = {
+          id: 'custom_' + Date.now(),
+          name: (cm.name || 'Meu Clube FC').trim(),
+          short: (cm.short || 'MCF').trim().toUpperCase().slice(0, 3),
+          city: s.city,
+          country: s.country,
+          continent: s.continent,
+          div: s.div,
+          prestige: 76,
+          color: cm.color || '#0ea5e9',
+          accent: cm.accent || '#f8fafc',
+          shape: cm.shape || 'classic',
+          icon: cm.icon || 'none',
+          kit1: cm.kit1,
+          kit2: cm.kit2,
+          budget: cm.budget || 1500000,
+          stadium: (cm.stadium || 'Arena do Clube').trim()
+        };
+      } else {
+        targetClub = AC_DB.ALL_CLUBS.find(x => x.id === clubId) || AC_DB.ALL_CLUBS[0];
+      }
+
+      const root = document.getElementById('modal-root');
+      root.classList.remove('hidden');
+      root.classList.add('flex');
+      root.innerHTML = `
+        <div class="contract-bg w-full max-w-xl rounded-2xl border border-cyan-400/50 shadow-2xl overflow-hidden p-5 sm:p-7 space-y-5">
+          <div class="flex items-center justify-between border-b border-cyan-400/30 pb-3">
+            <div>
+              <div class="font-hud text-[10px] text-amber-300 uppercase tracking-widest font-bold">Contrato Oficial de Comando</div>
+              <h3 class="font-hud text-lg sm:text-xl font-black text-white">${AC_UTILS.esc(targetClub.name)}</h3>
+            </div>
+            ${shieldSVG(targetClub, 44)}
+          </div>
+          <p class="text-xs sm:text-sm text-slate-200 leading-relaxed">
+            Pelo presente termo, <strong class="text-cyan-300">${AC_UTILS.esc(g.managerName)}</strong> assume a direção técnica do <strong>${AC_UTILS.esc(targetClub.name)}</strong> (${s.div}ª Divisão — ${AC_UTILS.esc(s.country)}), com orçamento inicial de <strong class="text-emerald-300">${AC_UTILS.formatAC(targetClub.budget)}</strong>.
+          </p>
+          <div class="bg-white rounded-xl p-5 shadow-inner border-2 border-slate-300 text-center space-y-2">
+            <div class="text-[10px] font-hud uppercase tracking-widest text-slate-500">Assinatura Digital do Técnico</div>
+            <div class="min-h-[54px] flex items-center justify-center border-b-2 border-slate-800/70 pb-1">
+              <span class="font-signature text-3xl sm:text-4xl text-slate-900 animate-sign">${AC_UTILS.esc(g.managerName)}</span>
+            </div>
+            <div class="text-[10px] text-slate-500 font-semibold">${AC_UTILS.esc(g.managerName)} • Autenticado no AC MANAGER</div>
+          </div>
+          <div class="flex flex-col sm:flex-row gap-2.5">
+            <button onclick="closeModal()" class="w-full sm:w-1/3 py-2.5 rounded-xl bg-slate-900/90 border border-slate-500/50 font-hud text-xs font-bold uppercase text-slate-200 cursor-pointer">Cancelar</button>
+            <button onclick="confirmSignContract()" class="btn-cyan w-full sm:w-2/3 py-2.5 rounded-xl font-hud text-xs font-extrabold uppercase cursor-pointer">Confirmar e Assinar Contrato →</button>
+          </div>
+        </div>
+      `;
+      window._pendingClub = targetClub;
+    }
+
+    function confirmSignContract() {
+      const c = window._pendingClub || AC_DB.ALL_CLUBS[0];
+      const g = AC_STATE.game;
+      g.club = { ...c };
+      g.budget = c.budget;
+      g.squad = AC_ENGINE.createSquad((c.prestige || 76) - 4);
+      g.round = 1;
+      closeModal();
+      AC_ROUTER.navigate('hub', 'infra');
+      toast(`Contrato assinado! Bem-vindo ao ${c.name}!`, 'ok');
+    }
+
+    function openNewGame() {
+      SFX.beep(600);
+      AC_ROUTER.current = { screen: 'select', tab: 'infra' };
+      try { window.location.hash = 'select'; } catch (e) {}
+      AC_UI.render();
+    }
+
+    function revealYouth() {
+      SFX.beep(700);
+      const g = AC_STATE.game;
+      if (g.budget < 45000) return toast('Saldo insuficiente (AC$ 45.000)!', 'warn');
+      g.budget -= 45000;
+      const posList = ['GOL','ZAG','LE','LD','VOL','MC','MEI','PE','PD','ATA'];
+      const p = { id: `y_${Date.now()}`, name: FIRST[AC_UTILS.randInt(0, FIRST.length - 1)] + ' Jr.', pos: posList[AC_UTILS.randInt(0, posList.length - 1)], age: AC_UTILS.randInt(16, 18), ovr: AC_UTILS.clamp(66 + g.youthLv * 3 + AC_UTILS.randInt(0, 5), 68, 88), salary: 4500, value: 280000, starter: false, goals: 0 };
+      g.squad.push(p);
+      toast(`Promessa revelada: ${p.name} (${p.pos}, OVR ${p.ovr})!`, 'ok');
+      AC_UI.render();
+    }
+
+    function quickMatch() {
+      SFX.beep(780, 0.12);
+      const g = AC_STATE.game;
+      const ug = AC_UTILS.randInt(1, 3), og = AC_UTILS.randInt(0, 2);
+      const prize = 180000 + g.stadiumLv * 45000;
+      g.budget += prize; g.round++;
+      const root = document.getElementById('modal-root');
+      root.classList.remove('hidden'); root.classList.add('flex');
+      root.innerHTML = `<div class="panel-blue rounded-2xl p-6 max-w-sm w-full text-center space-y-4"><div class="font-hud text-xs text-cyan-300 uppercase">Fim de Jogo • Rodada ${g.round - 1}</div><div class="font-hud text-4xl font-black text-amber-300 font-mono-num">${ug} - ${og}</div><div class="text-xs text-emerald-300">Receita de partida: <strong>+${AC_UTILS.formatAC(prize)}</strong></div><button onclick="closeModal()" class="btn-cyan w-full py-2.5 rounded-xl font-hud text-xs font-extrabold uppercase cursor-pointer">Continuar</button></div>`;
+      AC_UI.render();
+    }
+
+    const SAVE_KEY = 'ac_manager_save';
+
+    function saveGame() {
+      try {
+        localStorage.setItem(SAVE_KEY, JSON.stringify(AC_STATE.game));
+        toast('Jogo salvo!', 'ok');
+      } catch (e) { toast('Não foi possível salvar neste navegador.', 'warn'); }
+    }
+
+    function loadGame() {
+      try {
+        const data = JSON.parse(localStorage.getItem(SAVE_KEY));
+        if (!data) return toast('Nenhum jogo salvo. Comece um Novo Jogo.', 'warn');
+        Object.assign(AC_STATE.game, data);
+        AC_ROUTER.navigate('hub', 'infra');
+      } catch (e) { toast('Não foi possível carregar o jogo salvo.', 'warn'); }
+    }
+
+    function upgradeFacility(key) {
+      const g = AC_STATE.game;
+      const [prop, base] = { stadium: ['stadiumLv', 420000], ct: ['ctLv', 360000], youth: ['youthLv', 310000] }[key];
+      if (g[prop] >= 8) return toast('Nível máximo alcançado!', 'info');
+      const cost = g[prop] * base;
+      if (g.budget < cost) return toast('Orçamento insuficiente!', 'warn');
+      g.budget -= cost; g[prop]++;
+      SFX.beep(700);
+      toast(`Evoluído para o nível ${g[prop]}!`, 'ok');
+      AC_UI.render();
+    }
+
+    function closeModal() {
+      const r = document.getElementById('modal-root');
+      r.classList.add('hidden'); r.classList.remove('flex'); r.innerHTML = '';
+    }
+
+    function openBetaControlModal() {
+      SFX.beep(580);
+      const root = document.getElementById('modal-root');
+      root.classList.remove('hidden'); root.classList.add('flex');
+      root.innerHTML = `<div class="panel-blue rounded-2xl p-6 max-w-md w-full space-y-4"><div class="flex items-center justify-between border-b border-cyan-500/25 pb-3"><div><div class="font-hud text-[10px] text-amber-300 uppercase font-bold">Autonomia do Criador</div><h3 class="font-hud text-base font-black text-white">Painel do App ${APP_META.version}</h3></div><button onclick="closeModal()" class="px-2.5 py-1 rounded-lg bg-slate-900 border border-cyan-500/30 text-xs text-slate-200 cursor-pointer">✕</button></div><div class="subpanel-blue rounded-xl p-3.5 text-xs space-y-2"><div class="flex justify-between"><span class="text-slate-400">Versão Atual:</span><strong class="text-cyan-300 font-hud">${APP_META.version}</strong></div><div class="flex justify-between"><span class="text-slate-400">Arquitetura:</span><strong class="text-emerald-300">${APP_META.releaseChannel}</strong></div><div class="flex justify-between"><span class="text-slate-400">Trava de Layout:</span><strong class="${APP_META.layoutLocked ? 'text-amber-300' : 'text-rose-300'}">${APP_META.layoutLocked ? 'ATIVADA (Protegido)' : 'LIBERADA'}</strong></div></div><div class="flex flex-col gap-2"><button onclick="APP_META.layoutLocked=!APP_META.layoutLocked; toast(APP_META.layoutLocked?'Layout travado!':'Trava liberada.','info'); openBetaControlModal()" class="w-full py-2.5 rounded-xl bg-blue-950 border border-cyan-400/40 font-hud text-[11px] font-bold uppercase text-cyan-100 cursor-pointer">${APP_META.layoutLocked ? '🔒 Desbloquear Layout (Teste)' : '🔓 Travar Layout (Produção)'}</button><button onclick="saveGame(); closeModal()" class="btn-cyan w-full py-2.5 rounded-xl font-hud text-[11px] font-extrabold uppercase cursor-pointer">Salvar Snapshot da Temporada</button></div></div>`;
+    }
+
+    function setMarketSort(key) {
+      SFX.beep(520);
+      const m = AC_STATE.market;
+      if (m.sortKey === key) m.sortDir = m.sortDir === 'asc' ? 'desc' : 'asc';
+      else { m.sortKey = key; m.sortDir = (key === 'name' || key === 'pos') ? 'asc' : 'desc'; }
+      AC_UI.render();
+    }
+    const sortArrow = (k) => AC_STATE.market.sortKey !== k ? '<span class="text-slate-500 ml-1">⇅</span>' : AC_STATE.market.sortDir === 'asc' ? '<span class="text-cyan-300 ml-1">▲</span>' : '<span class="text-amber-300 ml-1">▼</span>';
+
+    function buyPlayer(id) {
+      const g = AC_STATE.game;
+      const i = g.market.findIndex(x => x.id === id);
+      if (i < 0) return;
+      const p = g.market[i];
+      if (g.budget < p.value) return toast('Orçamento insuficiente!', 'warn');
+      g.budget -= p.value; g.market.splice(i, 1); g.squad.push({ ...p, starter: false, goals: 0 });
+      toast(`${p.name} contratado!`, 'ok');
+      AC_UI.render();
+    }
+
+    const POS_ORDER = ['GOL','LD','ZAG','LE','VOL','MC','ME','MD','MEI','PE','PD','ATA'];
+    const POS_INFO = { GOL:['Goleiro',50,92], LD:['Lateral Direito',82,72], ZAG:['Zagueiro',50,76], LE:['Lateral Esquerdo',18,72], VOL:['Volante',50,62], MC:['Meio-campista',35,50], ME:['Meia Esquerda',18,45], MD:['Meia Direita',82,45], MEI:['Meia Ofensivo',50,36], PE:['Ponta Esquerda',20,22], PD:['Ponta Direita',80,22], ATA:['Atacante',50,13] };
+    const byPos = (a, b) => POS_ORDER.indexOf(a.pos) - POS_ORDER.indexOf(b.pos) || b.ovr - a.ovr;
+
+    // Distribui os titulares nas vagas da formação conforme a posição de origem
+    function lineup() {
+      const g = AC_STATE.game;
+      const slots = AC_DB.FORMATIONS[g.formation] || AC_DB.FORMATIONS['4-3-3'];
+      const free = g.squad.filter(p => p.starter);
+      const out = slots.map(() => null);
+      const rank = p => POS_ORDER.indexOf(p);
+      const cost = (p, pos) => p.pos === pos ? 0 : (p.pos === 'GOL' || pos === 'GOL') ? 1000 : 1 + Math.abs(rank(p.pos) - rank(pos));
+      const pairs = [];
+      slots.forEach((c, i) => free.forEach(p => pairs.push([cost(p, c[2]), i, p])));
+      pairs.sort((a, b) => a[0] - b[0]).forEach(([, i, p]) => {
+        if (!out[i] && free.includes(p)) { out[i] = p; free.splice(free.indexOf(p), 1); }
+      });
+      return slots.map((c, i) => ({ x: c[0], y: c[1], pos: c[2], p: out[i] }));
+    }
+
+    function toggleStarter(id) {
+      const g = AC_STATE.game, p = g.squad.find(x => x.id === id);
+      if (!p) return;
+      SFX.beep(560);
+      if (!p.starter) {
+        const gk = p.pos === 'GOL' && g.squad.find(x => x.starter && x.pos === 'GOL');
+        if (gk) gk.starter = false;
+        else if (g.squad.filter(x => x.starter).length >= 11) return toast('Já há 11 titulares. Mande um para a reserva primeiro.', 'warn');
+      }
+      p.starter = !p.starter;
+      AC_UI.render();
+    }
+
+    function openPlayer(id) {
+      const g = AC_STATE.game, p = g.squad.find(x => x.id === id);
+      if (!p) return;
+      SFX.beep(520);
+      // valores fixos por jogador (mesma "semente" sempre gera o mesmo perfil)
+      const seed = k => [...(p.id + p.name + g.club.id + k)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
+      const def = ['GOL','ZAG','LE','LD','VOL'].includes(p.pos), atk = ['PE','PD','ATA'].includes(p.pos), wide = ['PE','PD','LE','LD'].includes(p.pos);
+      const attrs = [
+        ['FIN','🎯 Finalização', atk ? 3 : def ? -28 : -6], ['TEC','✨ Técnica', def ? -10 : 2], ['PAS','🔗 Passe', atk ? -6 : 0],
+        ['DES','🛡️ Desarme', def ? 3 : atk ? -40 : -12], ['FIS','💪 Físico', -4], ['VEL','⚡ Velocidade', wide ? 6 : p.pos === 'GOL' || p.pos === 'ZAG' ? -14 : 0]
+      ].map(([k, label, mod]) => {
+        const v = AC_UTILS.clamp(p.ovr + mod + seed(k) % 7 - 3, 25, 97);
+        return { k, label, v, lo: v - 3, hi: Math.min(99, v + 3), color: v >= 80 ? '#10b981' : v >= 70 ? '#84cc16' : v >= 55 ? '#f59e0b' : '#ef4444' };
+      });
+      const pt = (i, r) => `${(100 + r * Math.sin(i * Math.PI / 3)).toFixed(1)},${(95 - r * Math.cos(i * Math.PI / 3)).toFixed(1)}`;
+      const hex = r => attrs.map((_, i) => pt(i, r)).join(' ');
+      const rings = [['#16a34a',70],['#65a30d',58],['#eab308',46],['#ea580c',33],['#dc2626',20]];
+      const radar = `<svg viewBox="0 0 200 190" class="w-full max-w-[230px] mx-auto">${rings.map(([c, r]) => `<polygon points="${hex(r)}" fill="${c}"/>`).join('')}<polygon points="${attrs.map((a, i) => pt(i, a.v * 0.7)).join(' ')}" fill="rgba(255,255,255,0.15)" stroke="#fff" stroke-width="2" stroke-dasharray="4 3"/>${attrs.map((a, i) => { const [x, y] = pt(i, 84).split(','); return `<text x="${x}" y="${+y + 3}" text-anchor="middle" fill="#e2e8f0" font-size="10" font-weight="700">${a.k}</text>`; }).join('')}</svg>`;
+      const alt = { GOL:null, LD:'MD', LE:'ME', ZAG:'VOL', VOL:'MC', MC:'MEI', ME:'PE', MD:'PD', MEI:'MC', PE:'ATA', PD:'ATA', ATA:'PE' }[p.pos];
+      const poss = [[p.pos, 100, '#10b981']].concat(alt ? [[alt, 70, '#f59e0b']] : []);
+      const flags = { 'Brasil':'🇧🇷','Argentina':'🇦🇷','Uruguai':'🇺🇾','Colômbia':'🇨🇴','Chile':'🇨🇱','Inglaterra':'🏴󠁧󠁢󠁥󠁮󠁧󠁿','Espanha':'🇪🇸','Portugal':'🇵🇹','Itália':'🇮🇹','Alemanha':'🇩🇪','França':'🇫🇷','Estados Unidos':'🇺🇸','Japão':'🇯🇵','Arábia Saudita':'🇸🇦','Egito':'🇪🇬','Marrocos':'🇲🇦','Austrália':'🇦🇺','Nova Zelândia':'🇳🇿' };
+      const birth = `${String(seed('d') % 28 + 1).padStart(2, '0')}/${String(seed('m') % 12 + 1).padStart(2, '0')}/${2026 - p.age}`;
+      const stars = p.ovr >= 87 ? 5 : p.ovr >= 82 ? 4 : p.ovr >= 76 ? 3 : p.ovr >= 70 ? 2 : 1;
+      const info = [
+        ['Pé preferido', seed('f') % 4 === 0 ? 'Canhoto' : 'Destro'],
+        ['Personalidade', ['Determinado','Líder','Profissional','Ambicioso','Tranquilo'][seed('t') % 5]],
+        ['Reputação', `<span class="text-amber-400">${'★'.repeat(stars)}</span><span class="text-slate-600">${'★'.repeat(5 - stars)}</span>`],
+        ['Valor', AC_UTILS.formatAC(p.value)], ['Salário', `${AC_UTILS.formatAC(p.salary)}/sem`], ['Expira', `30/06/${2027 + seed('e') % 4}`]
+      ];
+      const sec = (t, body) => `<div class="subpanel-blue rounded-xl p-3 space-y-2"><div class="font-hud text-[11px] font-bold uppercase text-cyan-300">${t}</div>${body}</div>`;
+      const badge = pos => `<span class="px-2 py-0.5 rounded bg-rose-950 border border-rose-400/50 font-hud text-[10px] font-bold text-rose-300">${pos}</span>`;
+      const root = document.getElementById('modal-root');
+      root.classList.remove('hidden'); root.classList.add('flex');
+      root.innerHTML = `<div class="panel-blue rounded-2xl w-full max-w-sm max-h-[85vh] flex flex-col overflow-hidden">
+        <div class="flex items-center justify-between px-4 py-2 border-b border-cyan-500/25 text-[11px] text-slate-300"><span>Prévia | Jogador</span><button onclick="closeModal()" aria-label="Fechar" class="px-2 cursor-pointer">✕</button></div>
+        <div class="flex items-center gap-3 p-4">
+          <div class="w-14 h-14 shrink-0 rounded-full bg-slate-950 border-2 border-cyan-400/50 flex items-center justify-center font-hud font-black text-cyan-200">${AC_UTILS.esc(p.name.slice(0, 2).toUpperCase())}</div>
+          <div class="flex-1 min-w-0 text-[11px] text-slate-300 space-y-1"><div class="font-bold text-base text-white">${AC_UTILS.esc(p.name)}</div><div>${AC_UTILS.esc(g.club.name)} | ${flags[g.club.country] || ''} ${AC_UTILS.esc(g.club.country || '')}</div><div>${badge(p.pos)} ${p.age} anos (${birth})</div></div>
+          <div class="text-center"><div class="w-12 h-12 rounded-xl border border-dashed border-emerald-400 flex items-center justify-center font-hud font-black text-lg text-emerald-300">${p.ovr}</div><div class="text-[9px] text-slate-400 mt-1">NÍVEL</div></div>
+        </div>
+        <div class="overflow-y-auto px-4 pb-4 space-y-3 text-xs">
+          ${sec('Informações', info.map(([k, v]) => `<div class="flex justify-between border-b border-cyan-500/15 pb-1.5"><span class="text-slate-400">${k}</span><strong class="text-white">${v}</strong></div>`).join(''))}
+          ${sec('Atributos', attrs.map(a => `<div class="flex items-center gap-2"><span class="w-28">${a.label}</span><div class="flex-1 h-1.5 rounded-full bg-slate-800"><div class="h-full rounded-full" style="width:${a.v}%;background:${a.color}"></div></div><strong class="w-11 text-right font-mono-num" style="color:${a.color}">${a.lo}–${a.hi}</strong></div>`).join('') + radar)}
+          ${sec('Posições', `<div class="flex gap-3"><div class="pitch-horiz w-24 h-36 shrink-0 rounded-lg overflow-hidden"><svg viewBox="0 0 96 144" preserveAspectRatio="none" class="absolute inset-0 w-full h-full" fill="none" stroke="rgba(255,255,255,0.7)" stroke-width="1"><path d="M4 4H92V140H4Z M4 72H92 M22 4V28H74V4 M36 4V13H60V4 M22 140V116H74V140 M36 140V131H60V140 M37 28Q48 37 59 28 M37 116Q48 107 59 116"/><circle cx="48" cy="72" r="13"/><circle cx="48" cy="72" r="1.5" fill="#fff"/></svg>${poss.map(([k, pct, c]) => `<span class="absolute w-3 h-3 -translate-x-1/2 -translate-y-1/2 rounded-full border border-white" style="left:${POS_INFO[k][1]}%;top:${POS_INFO[k][2]}%;background:${c}"></span>`).join('')}</div><div class="flex-1 space-y-2">${poss.map(([k, pct, c]) => `<div class="flex items-center justify-between gap-2"><span>${badge(k)} ${POS_INFO[k][0]}</span><strong style="color:${c}">${pct}%</strong></div>`).join('')}</div></div>`)}
+        </div></div>`;
+    }
+
+    function squadView() {
+      const g = AC_STATE.game;
+      const starters = g.squad.filter(p => p.starter).sort(byPos);
+      const bench = g.squad.filter(p => !p.starter).sort(byPos);
+      const row = p => `<tr onclick="openPlayer('${p.id}')" class="cursor-pointer hover:bg-cyan-500/10"><td class="px-3 py-2.5 font-bold text-white">${AC_UTILS.esc(p.name)}</td><td class="px-2 py-2.5 text-center">${p.pos}</td><td class="px-2 py-2.5 text-center">${p.age}</td><td class="px-2 py-2.5 text-center text-amber-300 font-black">${p.ovr}</td><td class="px-2 py-2.5 text-right text-emerald-300 whitespace-nowrap">${AC_UTILS.formatAC(p.salary)}</td><td class="px-3 py-2.5 text-right"><button onclick="event.stopPropagation(); toggleStarter('${p.id}')" class="${p.starter ? 'bg-slate-900 border border-cyan-400/40 text-cyan-100' : 'btn-cyan'} px-2.5 py-1 rounded-xl font-hud text-[10px] font-bold uppercase whitespace-nowrap cursor-pointer">${p.starter ? '↓ Reserva' : '↑ Titular'}</button></td></tr>`;
+      const group = (t, list) => `<tr class="bg-slate-950/50"><td colspan="6" class="px-3 py-1.5 font-hud text-[11px] font-bold uppercase text-amber-300">${t} (${list.length})</td></tr>${list.map(row).join('')}`;
+      return `<div class="grid grid-cols-1 xl:grid-cols-12 gap-4">
+        <div class="xl:col-span-7 panel-blue rounded-2xl overflow-hidden h-fit"><div class="px-4 py-3 border-b border-cyan-500/20 font-hud text-sm font-bold uppercase text-white">Elenco (${g.squad.length} jogadores)</div><div class="overflow-x-auto"><table class="w-full text-xs"><thead class="bg-slate-950/70 text-cyan-200 font-hud"><tr><th class="px-3 py-2 text-left">Jogador</th><th class="px-2 py-2">Pos</th><th class="px-2 py-2">Idade</th><th class="px-2 py-2">OVR</th><th class="px-2 py-2 text-right">Salário</th><th class="px-3 py-2 text-right">Situação</th></tr></thead><tbody class="divide-y divide-cyan-500/15">${group('Titulares', starters)}${group('Reservas', bench)}</tbody></table></div></div>
+        <div class="xl:col-span-5 panel-blue rounded-2xl p-4 space-y-3 h-fit xl:sticky xl:top-3"><div class="font-hud text-sm font-bold uppercase text-white">Em campo • ${g.formation}</div>
+          <div class="pitch-horiz rounded-xl w-full max-w-sm mx-auto h-[440px] overflow-hidden"><div class="absolute inset-x-0 top-1/2 h-0.5 bg-white/60"></div><div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-20 h-20 rounded-full border-2 border-white/60"></div><div class="absolute left-1/4 right-1/4 top-0 h-12 border-2 border-t-0 border-white/60"></div><div class="absolute left-1/4 right-1/4 bottom-0 h-12 border-2 border-b-0 border-white/60"></div>
+          ${lineup().map(({ x, y, pos, p }) => `<button ${p ? `onclick="openPlayer('${p.id}')"` : ''} style="left:${8 + y * 0.84}%;top:${100 - x}%" class="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center cursor-pointer"><span class="w-8 h-8 rounded-full ${p ? 'bg-amber-400' : 'bg-slate-700'} border-2 border-white flex items-center justify-center font-hud text-[9px] font-black text-slate-950">${pos}</span><span class="mt-0.5 px-1 rounded bg-slate-950/90 text-[9px] font-bold text-white whitespace-nowrap">${p ? AC_UTILS.esc(p.name) : 'Vago'}</span></button>`).join('')}
+          </div></div></div>`;
+    }
+
+    const AC_VIEWS = {
+      start() {
+        const g = AC_STATE.game;
+        return `
+          <div class="locker-bg min-h-screen w-full flex flex-col items-center justify-center p-4 relative">
+            <div class="panel-blue w-full max-w-md rounded-2xl p-6 sm:p-7 space-y-5">
+              <div class="rounded-xl border border-cyan-400/50 bg-slate-950/60 p-4 flex items-center gap-3.5">
+                <img src="./logo.png" alt="Logo AC MANAGER" class="w-12 h-12 rounded-xl object-contain bg-slate-900/70 p-1 border border-cyan-400/40" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';" />
+                <div class="w-12 h-12 rounded-xl bg-gradient-to-br from-cyan-300 to-blue-600 hidden items-center justify-center font-hud font-black text-slate-950 text-sm shadow-lg">AC</div>
+                <div><h1 class="font-hud text-2xl font-black text-white leading-none">AC MANAGER</h1><div class="text-[10px] font-hud text-cyan-300 tracking-widest mt-1">TACTICAL & CLUB EDITION</div></div>
+              </div>
+              <div class="space-y-1.5">
+                <label class="text-[11px] font-hud uppercase text-cyan-300 font-bold">Nome do Técnico / Usuário</label>
+                <input type="text" value="${AC_UTILS.esc(g.managerName)}" oninput="AC_STATE.game.managerName=this.value||'Técnico'" placeholder="Digite seu nome de gestor..." class="w-full px-4 py-2.5 rounded-xl bg-slate-950/80 border border-cyan-500/40 focus:border-cyan-300 focus:outline-none text-sm text-white" />
+              </div>
+              <div class="flex flex-col gap-2.5">
+                <button onclick="loadGame()" class="btn-cyan w-full py-2.5 rounded-xl font-hud text-xs font-extrabold uppercase cursor-pointer">Continuar</button>
+                <button onclick="openNewGame()" class="btn-gold w-full py-2.5 rounded-xl font-hud text-xs font-extrabold uppercase cursor-pointer">Novo Jogo</button>
+                <button onclick="saveGame()" class="w-full py-2.5 rounded-xl bg-blue-950/80 border border-blue-400/40 font-hud text-xs font-bold uppercase text-cyan-100 hover:bg-blue-900/70 cursor-pointer">Salvar</button>
+                <button onclick="toast('Até logo, Mister!','info')" class="w-full py-2.5 rounded-xl bg-rose-950/75 border border-rose-400/50 font-hud text-xs font-bold uppercase text-rose-200 hover:bg-rose-900/70 cursor-pointer">Sair</button>
+              </div>
+            </div>
+          </div>`;
+      },
+      select() {
+        const s = AC_STATE.select, g = AC_STATE.game;
+        const continents = Object.keys(AC_DB.WORLD);
+        const contData = AC_DB.WORLD[s.continent] || AC_DB.WORLD['América do Sul'];
+        const countries = Object.keys(contData.countries);
+        if (!countries.includes(s.country)) s.country = countries[0];
+        const coData = contData.countries[s.country];
+        const cities = coData.cities || [];
+        if (!cities.includes(s.city)) s.city = cities[0];
+        const filtered = coData.clubs.filter(c => c.div === s.div);
+        const listClubs = filtered.length ? filtered : coData.clubs;
+        const selClub = s.mode === 'custom'
+          ? { id: 'custom', name: s.custom.name || 'AC União FC', short: (s.custom.short || 'ACU').slice(0,3).toUpperCase(), city: s.city, div: s.div, prestige: 76, color: s.custom.color, accent: s.custom.accent, budget: s.custom.budget, stadium: s.custom.stadium }
+          : (AC_DB.ALL_CLUBS.find(c => c.id === s.selectedClubId) || { ...listClubs[0], continent: s.continent, country: s.country });
+        if (s.mode !== 'custom') s.selectedClubId = selClub.id;
+        const leagueName = coData.leagues[s.div - 1] || `${s.div}ª Divisão`;
+
+        return `
+          <div class="min-h-screen max-w-6xl mx-auto p-4 sm:p-6 space-y-4">
+            <header class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-cyan-400/20">
+              <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-blue-950 border border-cyan-400/50 flex items-center justify-center font-hud font-bold text-xs text-cyan-200">AC</div>
+                <div><div class="text-[10px] font-hud text-cyan-300 uppercase">Nova Carreira • Técnico: ${AC_UTILS.esc(g.managerName)}</div><h2 class="font-hud text-xl sm:text-2xl font-black text-white">ESCOLHA DE DESTINO & CRIAÇÃO DE CLUBE</h2></div>
+              </div>
+              <button onclick="AC_ROUTER.navigate('start')" class="px-4 py-2 rounded-xl bg-slate-900/80 border border-cyan-400/35 text-xs font-hud text-cyan-100 cursor-pointer">← Voltar</button>
+            </header>
+            <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
+              <div class="lg:col-span-2 space-y-4">
+                <div class="panel-blue rounded-2xl p-4 space-y-3">
+                  <div class="text-[11px] font-hud uppercase text-amber-300 font-bold">1. Modo de Início (Seleções Nacionais via convite por mérito)</div>
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <button onclick="AC_STATE.select.mode='existing'; AC_UI.render()" class="py-3 rounded-xl font-hud text-xs font-extrabold uppercase cursor-pointer ${s.mode==='existing' ? 'bg-cyan-500/25 border-2 border-cyan-300 text-white' : 'bg-slate-900/60 border border-slate-700 text-slate-300'}">Assumir Clube Existente</button>
+                    <button onclick="AC_STATE.select.mode='custom'; AC_ROUTER.navigate('custom')" class="btn-gold py-3 rounded-xl font-hud text-xs font-extrabold uppercase cursor-pointer ${s.mode==='custom' ? 'ring-2 ring-amber-300' : ''}">+ Criar Clube Personalizado</button>
+                  </div>
+                </div>
+                <div class="panel-blue rounded-2xl p-4 space-y-3">
+                  <div class="flex justify-between text-[11px] font-hud uppercase font-bold"><span class="text-amber-300">2. Escolha da Divisão (1ª à 4ª Divisão)</span><span class="text-cyan-300">${s.div}ª Divisão Ativa</span></div>
+                  <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">${[1,2,3,4].map(d => `<button onclick="AC_STATE.select.div=${d}; AC_UI.render()" class="py-2 rounded-xl font-hud text-xs font-bold uppercase cursor-pointer ${s.div===d ? 'bg-cyan-500/30 border border-cyan-300 text-white' : 'bg-slate-950/60 border border-cyan-500/20 text-slate-300'}">${d}ª Divisão</button>`).join('')}</div>
+                  <div class="px-3 py-2 rounded-xl bg-slate-950/60 border border-cyan-500/20 text-xs text-slate-200">Liga Selecionada: <strong>${s.div}ª Divisão — ${AC_UTILS.esc(leagueName)}</strong></div>
+                </div>
+                <div class="panel-blue rounded-2xl p-4 space-y-3">
+                  <div class="text-[11px] font-hud uppercase text-amber-300 font-bold">3. Localização (Todos os Continentes & Países)</div>
+                  <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                    <div>
+                      <label class="text-[10px] font-hud text-slate-400 uppercase">Continente</label>
+                      <select size="4" onchange="AC_STATE.select.continent=this.value; AC_STATE.select.country=''; AC_STATE.select.city=''; AC_UI.render()" class="mt-1 w-full px-2 py-1.5 rounded-xl bg-slate-950 border border-cyan-500/35 text-white overflow-y-auto">${continents.map(ct => `<option class="py-1 px-1 rounded" value="${AC_UTILS.esc(ct)}" ${s.continent===ct?'selected':''}>${AC_UTILS.esc(ct)}</option>`).join('')}</select>
+                    </div>
+                    <div>
+                      <label class="text-[10px] font-hud text-slate-400 uppercase">País</label>
+                      <select size="4" onchange="AC_STATE.select.country=this.value; AC_STATE.select.city=''; AC_UI.render()" class="mt-1 w-full px-2 py-1.5 rounded-xl bg-slate-950 border border-cyan-500/35 text-white overflow-y-auto">${countries.map(co => `<option class="py-1 px-1 rounded" value="${AC_UTILS.esc(co)}" ${s.country===co?'selected':''}>${AC_UTILS.esc(co)}</option>`).join('')}</select>
+                    </div>
+                    <div>
+                      <label class="text-[10px] font-hud text-slate-400 uppercase">Cidade</label>
+                      <select size="4" onchange="AC_STATE.select.city=this.value" class="mt-1 w-full px-2 py-1.5 rounded-xl bg-slate-950 border border-cyan-500/35 text-white overflow-y-auto">${cities.map(ci => `<option class="py-1 px-1 rounded" value="${AC_UTILS.esc(ci)}" ${s.city===ci?'selected':''}>${AC_UTILS.esc(ci)}</option>`).join('')}</select>
+                    </div>
+                  </div>
+                </div>
+                ${s.mode === 'custom' ? `
+                <div class="panel-blue rounded-2xl p-4 space-y-3 border-amber-400/50">
+                  <div class="text-[11px] font-hud uppercase text-amber-300 font-bold">4. Configurar Clube Personalizado</div>
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                    <div>
+                      <label class="text-[10px] font-hud text-slate-400 uppercase">Nome do Clube</label>
+                      <input type="text" value="${AC_UTILS.esc(s.custom.name)}" oninput="AC_STATE.select.custom.name=this.value" class="mt-1 w-full px-3 py-2 rounded-xl bg-slate-950 border border-cyan-500/35 text-white" />
+                    </div>
+                    <div>
+                      <label class="text-[10px] font-hud text-slate-400 uppercase">Sigla (3 letras)</label>
+                      <input type="text" maxlength="3" value="${AC_UTILS.esc(s.custom.short)}" oninput="AC_STATE.select.custom.short=this.value.toUpperCase()" class="mt-1 w-full px-3 py-2 rounded-xl bg-slate-950 border border-cyan-500/35 text-white uppercase" />
+                    </div>
+                    <div>
+                      <label class="text-[10px] font-hud text-slate-400 uppercase">Nome do Estádio</label>
+                      <input type="text" value="${AC_UTILS.esc(s.custom.stadium)}" oninput="AC_STATE.select.custom.stadium=this.value" class="mt-1 w-full px-3 py-2 rounded-xl bg-slate-950 border border-cyan-500/35 text-white" />
+                    </div>
+                    <div class="flex items-end gap-3">
+                      <div class="flex-1"><label class="text-[10px] font-hud text-slate-400 uppercase">Cor Principal</label><input type="color" value="${s.custom.color}" onchange="AC_STATE.select.custom.color=this.value; AC_UI.render()" class="mt-1 w-full h-9 rounded-lg bg-slate-950 border border-cyan-500/35 cursor-pointer" /></div>
+                      <div class="flex-1"><label class="text-[10px] font-hud text-slate-400 uppercase">Cor Detalhe</label><input type="color" value="${s.custom.accent}" onchange="AC_STATE.select.custom.accent=this.value; AC_UI.render()" class="mt-1 w-full h-9 rounded-lg bg-slate-950 border border-cyan-500/35 cursor-pointer" /></div>
+                    </div>
+                  </div>
+                </div>
+                ` : `
+                <div class="panel-blue rounded-2xl p-4 space-y-3">
+                  <div class="flex justify-between text-[11px] font-hud uppercase font-bold"><span class="text-amber-300">4. Clubes Disponíveis (${AC_UTILS.esc(s.country)} • ${s.div}ª Divisão)</span><span class="text-slate-400">${listClubs.length} opções</span></div>
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">${listClubs.map(c => `<button onclick="AC_STATE.select.selectedClubId='${c.id}'; AC_UI.render()" class="text-left p-3 rounded-xl flex items-center gap-3 cursor-pointer ${s.selectedClubId===c.id ? 'bg-cyan-500/20 border-2 border-cyan-300' : 'bg-slate-950/60 border border-cyan-500/20'}">${shieldSVG(c, 40)}<div><div class="font-bold text-sm text-white">${AC_UTILS.esc(c.name)}</div><div class="text-[11px] text-slate-400">${AC_UTILS.esc(c.city)} • Prestígio ${c.prestige}</div></div></button>`).join('')}</div>
+                </div>
+                `}
+              </div>
+              <div class="panel-blue rounded-2xl p-5 flex flex-col justify-between gap-5 h-fit">
+                <div class="space-y-4">
+                  <div class="flex items-center gap-3">${shieldSVG(selClub, 48)}<div><div class="text-[10px] font-hud text-cyan-300 uppercase">${AC_UTILS.esc(s.continent)} • ${s.div}ª Divisão</div><div class="font-hud text-lg font-black text-white">${AC_UTILS.esc(selClub.name)}</div><div class="text-xs text-slate-400">${AC_UTILS.esc(selClub.city)}, ${AC_UTILS.esc(s.country)}</div></div></div>
+                  <div class="subpanel-blue rounded-xl p-3.5 text-xs space-y-2"><div class="font-hud text-[10px] text-amber-300 uppercase font-bold">Competições & Disputas (${AC_UTILS.esc(s.continent)})</div><div class="text-slate-300"><strong>Divisão Atual:</strong> ${s.div}ª Divisão — ${AC_UTILS.esc(leagueName)}</div><div class="text-slate-300"><strong>Continentais:</strong> ${AC_UTILS.esc(contData.competitions)}</div><div class="text-slate-300"><strong>Copas:</strong> ${AC_UTILS.esc(contData.cups)}</div></div>
+                  <label class="flex items-center gap-2.5 text-xs text-slate-200 subpanel-blue rounded-xl px-3.5 py-2.5 cursor-pointer"><input type="checkbox" ${s.rivalFriend?'checked':''} onchange="AC_STATE.select.rivalFriend=this.checked" class="accent-cyan-400" /> Incluir Amigo Rival na disputa</label>
+                </div>
+                <button onclick="startCareer('${selClub.id}')" class="btn-cyan w-full py-3 rounded-xl font-hud text-xs font-extrabold uppercase cursor-pointer">Assumir Comando (${AC_UTILS.formatAC(selClub.budget)}) →</button>
+              </div>
+            </div>
+          </div>`;
+      },
+      custom() {
+        const s = AC_STATE.select, cm = s.custom;
+        const shapes = [['classic','Clássico'],['english','Inglês'],['circle','Círculo'],['hexagon','Hexágono'],['shield2','Brasão']];
+        const icons = [['none','Nenhuma'],['star','★ Estrela'],['crown','♛ Coroa'],['wings','Asas'],['swords','⚔ Espadas'],['bolt','⚡ Raio'],['ball','● Bola'],['inner','Aro Interno']];
+        const kitStyles = [['solid','Liso'],['vstripes','Listras V'],['hstripes','Listras H'],['sash','Diagonal'],['half','Metade'],['sleeves','Mangas']];
+        const previewClub = { ...cm, short: (cm.short || 'ACU').slice(0,3).toUpperCase() };
+
+        return `
+          <div class="min-h-screen max-w-6xl mx-auto p-4 sm:p-6 space-y-4">
+            <header class="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-cyan-400/20">
+              <div class="flex items-center gap-3">
+                <div id="custom-shield-header">${shieldSVG(previewClub, 46)}</div>
+                <div>
+                  <div class="text-[10px] font-hud text-amber-300 uppercase">Editor Oficial • ${AC_UTILS.esc(s.continent)} / ${AC_UTILS.esc(s.country)}</div>
+                  <h2 class="font-hud text-xl sm:text-2xl font-black text-white">CRIAR CLUBE PERSONALIZADO</h2>
+                </div>
+              </div>
+              <button onclick="AC_ROUTER.navigate('select')" class="px-4 py-2 rounded-xl bg-slate-900/80 border border-cyan-400/35 text-xs font-hud text-cyan-100 cursor-pointer">← Voltar</button>
+            </header>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+              <div class="lg:col-span-7 space-y-4">
+                <div class="panel-blue rounded-2xl p-4 space-y-3">
+                  <div class="text-[11px] font-hud uppercase text-amber-300 font-bold">1. Identidade & Estádio</div>
+                  <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                    <div>
+                      <label class="text-[10px] font-hud text-slate-400 uppercase">Nome do Clube</label>
+                      <input type="text" value="${AC_UTILS.esc(cm.name)}" oninput="AC_STATE.select.custom.name=this.value" class="mt-1 w-full px-3 py-2 rounded-xl bg-slate-950 border border-cyan-500/35 text-white" />
+                    </div>
+                    <div>
+                      <label class="text-[10px] font-hud text-slate-400 uppercase">Sigla (3 letras)</label>
+                      <input type="text" maxlength="3" value="${AC_UTILS.esc(cm.short)}" oninput="AC_STATE.select.custom.short=this.value.toUpperCase(); const p={...AC_STATE.select.custom,short:(this.value||'ACU').slice(0,3).toUpperCase()}; const h=document.getElementById('custom-shield-header'); if(h) h.innerHTML=shieldSVG(p,46); const sp=document.getElementById('custom-shield-preview'); if(sp) sp.innerHTML=shieldSVG(p,110); const k1=document.getElementById('custom-kit1-preview'); if(k1) k1.innerHTML=kitSVG(p.kit1,p.short,98); const k2=document.getElementById('custom-kit2-preview'); if(k2) k2.innerHTML=kitSVG(p.kit2,p.short,98);" class="mt-1 w-full px-3 py-2 rounded-xl bg-slate-950 border border-cyan-500/35 text-white uppercase" />
+                    </div>
+                    <div class="sm:col-span-2">
+                      <label class="text-[10px] font-hud text-slate-400 uppercase">Nome do Estádio</label>
+                      <input type="text" value="${AC_UTILS.esc(cm.stadium)}" oninput="AC_STATE.select.custom.stadium=this.value" class="mt-1 w-full px-3 py-2 rounded-xl bg-slate-950 border border-cyan-500/35 text-white" />
+                    </div>
+                  </div>
+                </div>
+
+                <div class="panel-blue rounded-2xl p-4 space-y-3">
+                  <div class="text-[11px] font-hud uppercase text-amber-300 font-bold">2. Escudo: Formato, Figura & Cores</div>
+                  <div class="space-y-2">
+                    <div class="text-[10px] font-hud text-slate-400 uppercase">Formato do Escudo</div>
+                    <div class="grid grid-cols-3 sm:grid-cols-5 gap-2">
+                      ${shapes.map(([k,lbl]) => `<button onclick="AC_STATE.select.custom.shape='${k}'; AC_UI.render()" class="py-2 rounded-xl font-hud text-[10px] font-bold cursor-pointer ${cm.shape===k ? 'bg-cyan-400 text-slate-950' : 'bg-slate-950 border border-cyan-500/25 text-slate-200'}">${lbl}</button>`).join('')}
+                    </div>
+                  </div>
+                  <div class="space-y-2">
+                    <div class="text-[10px] font-hud text-slate-400 uppercase">Figura Adicional do Escudo</div>
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                      ${icons.map(([k,lbl]) => `<button onclick="AC_STATE.select.custom.icon='${k}'; AC_UI.render()" class="py-2 rounded-xl font-hud text-[10px] font-bold cursor-pointer ${cm.icon===k ? 'bg-amber-400 text-slate-950' : 'bg-slate-950 border border-cyan-500/25 text-slate-200'}">${lbl}</button>`).join('')}
+                    </div>
+                  </div>
+                  <div class="grid grid-cols-2 gap-3 pt-1">
+                    <div><label class="text-[10px] font-hud text-slate-400 uppercase">Cor Principal</label><input type="color" value="${cm.color}" onchange="AC_STATE.select.custom.color=this.value; AC_UI.render()" class="mt-1 w-full h-9 rounded-lg bg-slate-950 border border-cyan-500/35 cursor-pointer" /></div>
+                    <div><label class="text-[10px] font-hud text-slate-400 uppercase">Cor Secundária</label><input type="color" value="${cm.accent}" onchange="AC_STATE.select.custom.accent=this.value; AC_UI.render()" class="mt-1 w-full h-9 rounded-lg bg-slate-950 border border-cyan-500/35 cursor-pointer" /></div>
+                  </div>
+                </div>
+              </div>
+
+              <div class="lg:col-span-5 space-y-4">
+                <div class="panel-blue rounded-2xl p-4 text-center space-y-3">
+                  <div class="text-[11px] font-hud uppercase text-cyan-300 font-bold">Prévia do Escudo</div>
+                  <div id="custom-shield-preview" class="flex justify-center py-2">${shieldSVG(previewClub, 110)}</div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div class="panel-blue rounded-2xl p-3 space-y-2.5 text-center">
+                    <div class="text-[10px] font-hud uppercase text-amber-300 font-bold">Uniforme 1 (Titular)</div>
+                    <div id="custom-kit1-preview">${kitSVG(cm.kit1, cm.short, 98)}</div>
+                    <div class="grid grid-cols-3 gap-1">
+                      ${kitStyles.map(([k,lbl]) => `<button onclick="AC_STATE.select.custom.kit1.style='${k}'; AC_UI.render()" class="py-1 rounded text-[9px] font-hud font-bold cursor-pointer ${cm.kit1.style===k ? 'bg-cyan-400 text-slate-950' : 'bg-slate-950 border border-cyan-500/25 text-slate-300'}">${lbl}</button>`).join('')}
+                    </div>
+                    <div class="flex gap-2">
+                      <input type="color" value="${cm.kit1.primary}" onchange="AC_STATE.select.custom.kit1.primary=this.value; AC_UI.render()" class="w-1/2 h-8 rounded bg-slate-950 border border-cyan-500/30 cursor-pointer" title="Cor Principal" />
+                      <input type="color" value="${cm.kit1.secondary}" onchange="AC_STATE.select.custom.kit1.secondary=this.value; AC_UI.render()" class="w-1/2 h-8 rounded bg-slate-950 border border-cyan-500/30 cursor-pointer" title="Cor Detalhe" />
+                    </div>
+                  </div>
+
+                  <div class="panel-blue rounded-2xl p-3 space-y-2.5 text-center">
+                    <div class="text-[10px] font-hud uppercase text-cyan-300 font-bold">Uniforme 2 (Reserva)</div>
+                    <div id="custom-kit2-preview">${kitSVG(cm.kit2, cm.short, 98)}</div>
+                    <div class="grid grid-cols-3 gap-1">
+                      ${kitStyles.map(([k,lbl]) => `<button onclick="AC_STATE.select.custom.kit2.style='${k}'; AC_UI.render()" class="py-1 rounded text-[9px] font-hud font-bold cursor-pointer ${cm.kit2.style===k ? 'bg-amber-400 text-slate-950' : 'bg-slate-950 border border-cyan-500/25 text-slate-300'}">${lbl}</button>`).join('')}
+                    </div>
+                    <div class="flex gap-2">
+                      <input type="color" value="${cm.kit2.primary}" onchange="AC_STATE.select.custom.kit2.primary=this.value; AC_UI.render()" class="w-1/2 h-8 rounded bg-slate-950 border border-cyan-500/30 cursor-pointer" title="Cor Principal" />
+                      <input type="color" value="${cm.kit2.secondary}" onchange="AC_STATE.select.custom.kit2.secondary=this.value; AC_UI.render()" class="w-1/2 h-8 rounded bg-slate-950 border border-cyan-500/30 cursor-pointer" title="Cor Detalhe" />
+                    </div>
+                  </div>
+                </div>
+
+                <button onclick="AC_STATE.select.mode='custom'; AC_ROUTER.navigate('select'); toast('Clube personalizado salvo!','ok')" class="btn-cyan w-full py-3 rounded-xl font-hud text-xs font-extrabold uppercase cursor-pointer">Salvar Clube e Voltar →</button>
+              </div>
+            </div>
+          </div>`;
+      },
+      hub(activeTab) {
+        const g = AC_STATE.game;
+        const menu = [['inbox','✉️','Caixa de entrada',g.inboxCount],['squad','👥','Elenco',0],['tactics','⊞','Táticas',0],['training','🏋️','Treinamento',0],['market','⇄','Transferências',0],['scouting','🔍','Scouting',0],['finances','$','Finanças',0],['infra','🏢','Infraestrutura',0],['comps','🏆','Competições',0],['agenda','📅','Agenda',0]];
+        let body = '';
+        if (activeTab === 'infra') {
+          const cap = 28000 + (g.stadiumLv - 1) * 6500;
+          const cards = [
+            { title:'Estádio & Arena', name:g.club.stadium, lv:g.stadiumLv, desc:'Aumenta bilheteria em AC$ e pressão da torcida em casa', extra:`Capacidade: ${cap.toLocaleString('pt-BR')} lug.`, cost:g.stadiumLv*420000, key:'stadium' },
+            { title:'Centro de Treinamento', name:`CT ${g.club.short}`, lv:g.ctLv, desc:'Acelera recuperação física e evolução dos atletas', extra:'', cost:g.ctLv*360000, key:'ct' },
+            { title:'Categorias de Base', name:`Academia ${g.club.name}`, lv:g.youthLv, desc:'Eleva o potencial e OVR das promessas reveladas', extra:'', cost:g.youthLv*310000, key:'youth' }
+          ];
+          body = `<div class="space-y-4"><div class="panel-blue rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3"><div><h2 class="font-hud text-base sm:text-lg font-black text-white uppercase">Infraestrutura • Estádio, CT & Base</h2><p class="text-xs text-slate-300">Aplique seus AC$ para evoluir as instalações do clube</p></div><button onclick="revealYouth()" class="px-4 py-2 rounded-xl bg-emerald-950/90 border border-emerald-400/60 font-hud text-xs font-bold text-emerald-300 hover:bg-emerald-900/70 cursor-pointer">+ REVELAR BASE (AC$ 45.000)</button></div><div class="grid grid-cols-1 md:grid-cols-3 gap-4">${cards.map(c => `<div class="panel-blue rounded-2xl p-4 flex flex-col justify-between gap-4"><div class="space-y-1.5"><div class="flex items-center justify-between"><div class="font-bold text-sm text-white">${c.title}</div><span class="font-hud text-[11px] font-bold text-cyan-300">Lv.${c.lv}/8</span></div><div class="text-xs font-bold text-amber-300">${AC_UTILS.esc(c.name)}</div><p class="text-xs text-slate-300 leading-relaxed">${c.desc}</p>${c.extra ? `<div class="text-xs font-bold text-emerald-300 pt-1">${c.extra}</div>` : ''}</div><button onclick="upgradeFacility('${c.key}')" class="btn-cyan w-full py-2.5 rounded-xl font-hud text-[11px] font-extrabold uppercase cursor-pointer">Evoluir (${AC_UTILS.formatAC(c.cost)})</button></div>`).join('')}</div></div>`;
+        } else if (activeTab === 'tactics') {
+          body = `<div class="space-y-4"><div class="flex flex-wrap items-center justify-between gap-3"><div><h2 class="font-hud text-xl font-black text-white uppercase">Prancheta Tática</h2><p class="text-xs text-slate-300">Escolha a formação, mentalidade ou posicione os jogadores pelo campo</p></div><button onclick="AC_STATE.game.formation='4-3-3'; AC_STATE.game.mentality='Equilibrado'; AC_UI.render()" class="px-3.5 py-2 rounded-xl bg-slate-900 border border-cyan-400/40 font-hud text-[11px] text-cyan-200 cursor-pointer">↻ Resetar P</button></div><div class="grid grid-cols-1 lg:grid-cols-12 gap-4"><div class="lg:col-span-4 space-y-4"><div class="panel-blue rounded-2xl p-4 space-y-3"><div class="text-[11px] font-hud uppercase text-cyan-300 font-bold">Formação (${Object.keys(AC_DB.FORMATIONS).length} opções)</div><div class="grid grid-cols-2 gap-2 max-h-60 overflow-y-auto pr-1">${Object.keys(AC_DB.FORMATIONS).map(f => `<button onclick="AC_STATE.game.formation='${f}'; AC_UI.render()" class="px-2 py-2 rounded-xl text-[11px] font-hud font-bold cursor-pointer ${g.formation===f ? 'bg-cyan-500 text-slate-950' : 'bg-slate-950/70 border border-cyan-500/25 text-slate-200'}">${f}</button>`).join('')}</div></div><div class="panel-blue rounded-2xl p-4 space-y-3"><div class="text-[11px] font-hud uppercase text-amber-300 font-bold">Mentalidade</div><div class="grid grid-cols-2 gap-2">${['Defensivo','Equilibrado','Ofensivo','Pressão Alta'].map(m => `<button onclick="AC_STATE.game.mentality='${m}'; AC_UI.render()" class="py-2 rounded-xl text-[11px] font-hud font-bold cursor-pointer ${g.mentality===m ? 'bg-amber-400 text-slate-950' : 'bg-slate-950/70 border border-cyan-500/25 text-slate-200'}">${m}</button>`).join('')}</div></div></div><div class="lg:col-span-8 panel-blue rounded-2xl p-4"><div class="pitch-horiz rounded-xl w-full h-[360px] sm:h-[400px] overflow-hidden"><div class="absolute inset-y-0 left-1/2 w-0.5 bg-white/60"></div><div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-24 h-24 rounded-full border-2 border-white/60"></div><div class="absolute top-1/4 bottom-1/4 left-0 w-16 border-2 border-l-0 border-white/60"></div><div class="absolute top-1/4 bottom-1/4 right-0 w-16 border-2 border-r-0 border-white/60"></div>${lineup().map(({ x, y, pos, p: pl }) => { const c = [x, y, pos], p = pl || { name:'Vago' }; return `<div style="left:${c[0]}%; top:${c[1]}%;" class="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center"><div class="w-9 h-9 rounded-full bg-amber-400 border-2 border-white shadow-lg flex items-center justify-center font-hud text-[10px] font-black text-slate-950">${c[2]}</div><div class="mt-0.5 px-1.5 py-0.5 rounded bg-slate-950/90 text-[10px] font-bold text-white whitespace-nowrap">${AC_UTILS.esc(p.name)}</div></div>`; }).join('')}</div></div></div></div>`;
+        } else if (activeTab === 'market') {
+          const m = AC_STATE.market;
+          const sec = { GOL:['GOL'], DEF:['ZAG','LE','LD'], MID:['VOL','MC','MEI'], ATK:['PE','PD','ATA'] };
+          const list = [...g.market].filter(p => m.sector === 'ALL' || (sec[m.sector] || []).includes(p.pos)).sort((a, b) => { const d = m.sortDir === 'asc' ? 1 : -1; return typeof a[m.sortKey] === 'string' ? a[m.sortKey].localeCompare(b[m.sortKey]) * d : (a[m.sortKey] - b[m.sortKey]) * d; });
+          body = `<div class="space-y-4"><div class="panel-blue rounded-2xl p-4 flex flex-wrap items-center justify-between gap-3"><h2 class="font-hud text-base font-black text-white uppercase">Transferências</h2><div class="flex flex-wrap gap-2">${[['ALL','Todos'],['GOL','GOL'],['DEF','Defesa'],['MID','Meio'],['ATK','Ataque']].map(([k,lbl]) => `<button onclick="AC_STATE.market.sector='${k}'; AC_UI.render()" class="px-3 py-1.5 rounded-xl font-hud text-[11px] font-bold cursor-pointer ${m.sector===k ? 'bg-cyan-400 text-slate-950' : 'bg-slate-950/70 border border-cyan-500/30 text-slate-200'}">${lbl}</button>`).join('')}</div></div><div class="panel-blue rounded-2xl overflow-hidden"><div class="overflow-x-auto"><table class="w-full text-xs"><thead class="bg-slate-950/80 text-cyan-200 font-hud uppercase"><tr><th class="px-4 py-3 text-left"><button onclick="setMarketSort('name')" class="cursor-pointer">Jogador ${sortArrow('name')}</button></th><th class="px-3 py-3 text-center"><button onclick="setMarketSort('pos')" class="cursor-pointer">Pos ${sortArrow('pos')}</button></th><th class="px-3 py-3 text-center"><button onclick="setMarketSort('age')" class="cursor-pointer">Idade ${sortArrow('age')}</button></th><th class="px-3 py-3 text-center"><button onclick="setMarketSort('ovr')" class="cursor-pointer">OVR ${sortArrow('ovr')}</button></th><th class="px-3 py-3 text-right"><button onclick="setMarketSort('value')" class="cursor-pointer">Valor ${sortArrow('value')}</button></th><th class="px-4 py-3 text-right">Ação</th></tr></thead><tbody class="divide-y divide-cyan-500/15">${list.map(p => `<tr class="hover:bg-cyan-500/10"><td class="px-4 py-3"><div class="font-bold text-white">${AC_UTILS.esc(p.name)}</div><div class="text-[11px] text-slate-400">${AC_UTILS.esc(p.club)}</div></td><td class="px-3 py-3 text-center"><span class="px-2 py-0.5 rounded bg-slate-950 border border-cyan-500/35 font-hud text-[10px]">${p.pos}</span></td><td class="px-3 py-3 text-center font-mono-num">${p.age}</td><td class="px-3 py-3 text-center font-mono-num font-black text-amber-300">${p.ovr}</td><td class="px-3 py-3 text-right font-mono-num font-bold text-emerald-300">${AC_UTILS.formatAC(p.value)}</td><td class="px-4 py-3 text-right"><button onclick="buyPlayer('${p.id}')" class="btn-cyan px-3 py-1.5 rounded-xl font-hud text-[10px] font-extrabold uppercase cursor-pointer">Contratar</button></td></tr>`).join('')}</tbody></table></div></div></div>`;
+        } else if (activeTab === 'squad') {
+          body = squadView();
+        } else if (activeTab === 'training') {
+          body = `<div class="panel-blue rounded-2xl p-6 space-y-4"><h2 class="font-hud text-lg font-black text-white uppercase">Treinamento Semanal</h2><p class="text-xs text-slate-300">Evolua a condição física e técnica do elenco com apoio do CT (Lv.${g.ctLv}).</p><button onclick="AC_STATE.game.squad.forEach(p=>{if(Math.random()<0.35&&p.ovr<93)p.ovr++}); toast('Sessão concluída! Jogadores evoluíram.','ok'); AC_UI.render()" class="btn-cyan px-5 py-2.5 rounded-xl font-hud text-xs font-extrabold uppercase cursor-pointer">Realizar Sessão de Treino</button></div>`;
+        } else if (activeTab === 'inbox') {
+          body = `<div class="panel-blue rounded-2xl p-4 space-y-3"><h2 class="font-hud text-base font-black text-white uppercase">Caixa de Entrada</h2>${g.inbox.map(m => `<div class="subpanel-blue rounded-xl p-3.5"><div class="font-bold text-sm text-cyan-200">${AC_UTILS.esc(m.title)}</div><div class="text-xs text-slate-300 mt-1">${AC_UTILS.esc(m.body)}</div></div>`).join('')}</div>`;
+        } else {
+          body = `<div class="panel-blue rounded-2xl p-6 space-y-2"><h2 class="font-hud text-lg font-black text-white uppercase">${(menu.find(x=>x[0]===activeTab)||[])[2]}</h2><p class="text-xs text-slate-300">Painel integrado ao clube ${AC_UTILS.esc(g.club.name)} • Rodada R${g.round}.</p></div>`;
+        }
+
+        return `
+          <div class="min-h-screen max-w-[1400px] mx-auto p-3 sm:p-4 space-y-3">
+            <header class="panel-blue rounded-2xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
+              <div class="flex items-center gap-3">
+                <div class="w-9 h-9 rounded-lg bg-slate-950 border border-cyan-400/40 flex items-center justify-center font-hud text-xs font-bold text-cyan-200">AC</div>
+                <div class="w-9 h-9 rounded-lg flex items-center justify-center font-hud text-[11px] font-black text-white" style="background:${g.club.color}">${g.club.short}</div>
+                <div><div class="font-hud text-sm font-black text-white">${AC_UTILS.esc(g.club.name)} <span class="text-cyan-300 text-xs">R${g.round}</span></div><div class="text-[11px] text-slate-300">Gestor: ${AC_UTILS.esc(g.managerName)} • ${g.mentality} (${g.formation})</div></div>
+              </div>
+              <div class="flex flex-wrap items-center gap-2">
+                <button onclick="openBetaControlModal()" class="px-3 py-1.5 rounded-full bg-amber-500/20 border border-amber-400/60 font-hud text-[10px] font-bold text-amber-300 cursor-pointer">${APP_META.version}</button>
+                <div class="px-3 py-1.5 rounded-full bg-slate-950/90 border border-amber-400/50 font-mono-num text-xs font-bold text-amber-300">${AC_UTILS.formatAC(g.budget)}</div>
+                <button onclick="quickMatch()" class="btn-cyan px-4 py-1.5 rounded-full font-hud text-[11px] font-extrabold uppercase cursor-pointer">Partida Rápida →</button>
+                <button onclick="saveGame()" class="px-3.5 py-1.5 rounded-full bg-slate-900 border border-cyan-400/35 font-hud text-[11px] text-cyan-100 cursor-pointer">Salvar</button>
+                <button onclick="AC_ROUTER.navigate('start')" class="px-3.5 py-1.5 rounded-full bg-slate-900 border border-cyan-400/35 font-hud text-[11px] text-cyan-100 cursor-pointer">Início</button>
+              </div>
+            </header>
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-4">
+              <aside class="lg:col-span-3 panel-blue rounded-2xl p-3 space-y-1.5 h-fit">
+                <div class="px-2 py-1 text-[10px] font-hud uppercase text-cyan-300 font-bold">Menu do Clube</div>
+                ${menu.map(([id, icon, lbl, badge]) => `<button onclick="SFX.beep(520); AC_ROUTER.navigate('hub','${id}')" class="w-full px-3 py-2 rounded-xl flex items-center justify-between text-xs font-semibold cursor-pointer transition ${activeTab===id ? 'menu-item-active' : 'text-slate-200 hover:bg-cyan-500/10'}"><span class="flex items-center gap-2.5"><span>${icon}</span> ${lbl}</span>${badge ? `<span class="w-5 h-5 rounded-full bg-amber-400 text-slate-950 font-hud text-[10px] font-black flex items-center justify-center">${badge}</span>` : ''}</button>`).join('')}
+              </aside>
+              <main class="lg:col-span-9">${body}</main>
+            </div>
+          </div>`;
+      }
+    };
+
+    const AC_UI = {
+      render() {
+        const app = document.getElementById('app');
+        if (!app) return;
+        const { screen, tab } = AC_ROUTER.current;
+        if (screen === 'start') app.innerHTML = AC_VIEWS.start();
+        else if (screen === 'select') app.innerHTML = AC_VIEWS.select();
+        else if (screen === 'custom') app.innerHTML = AC_VIEWS.custom();
+        else app.innerHTML = AC_VIEWS.hub(tab);
+      }
+    };
+
+    window.addEventListener('hashchange', () => AC_ROUTER.syncFromHash());
+    window.addEventListener('DOMContentLoaded', () => AC_ROUTER.syncFromHash());
+  </script>
+</body>
+</html>

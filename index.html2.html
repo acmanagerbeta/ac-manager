@@ -1,0 +1,244 @@
+<!-- ... existing code ... -->
+    function buyPlayer(id) {
+      const g = AC_STATE.game;
+      const i = g.market.findIndex(x => x.id === id);
+      if (i < 0) return;
+      const p = g.market[i];
+      if (g.budget < p.value) return toast('Orçamento insuficiente!', 'warn');
+      g.budget -= p.value; g.market.splice(i, 1); g.squad.push({ ...p, starter: false, goals: 0 });
+      toast(`${p.name} contratado!`, 'ok');
+      AC_UI.render();
+    }
+
+    const POS_ORDER = { GOL: 0, ZAG: 1, LE: 2, LD: 3, VOL: 4, MC: 5, ME: 6, MD: 7, MEI: 8, PE: 9, PD: 10, ATA: 11 };
+
+    function toggleStarter(id) {
+      SFX.beep(540);
+      const g = AC_STATE.game;
+      const p = g.squad.find(x => x.id === id);
+      if (!p) return;
+      if (p.starter) {
+        p.starter = false;
+        toast(`${p.name} movido para os Reservas.`, 'info');
+      } else {
+        const startersCount = g.squad.filter(x => x.starter).length;
+        if (startersCount >= 11) return toast('Já existem 11 titulares em campo! Passe um titular para o banco primeiro.', 'warn');
+        p.starter = true;
+        toast(`${p.name} promovido a Titular!`, 'ok');
+      }
+      AC_UI.render();
+    }
+
+    function openPlayerProfile(id) {
+      SFX.beep(600);
+      const g = AC_STATE.game;
+      const p = g.squad.find(x => x.id === id);
+      if (!p) return;
+
+      const seed = (p.name.length * 13) + p.ovr + p.age;
+      const isDef = ['GOL','ZAG','LE','LD','VOL'].includes(p.pos);
+      const isAtk = ['PE','PD','ATA','MEI'].includes(p.pos);
+      const attr = {
+        fin: AC_UTILS.clamp(p.ovr + (isAtk ? 4 : -18) + (seed % 7) - 3, 28, 99),
+        tec: AC_UTILS.clamp(p.ovr + (isDef ? -6 : 3) + ((seed * 2) % 7) - 3, 35, 99),
+        pas: AC_UTILS.clamp(p.ovr + (isAtk ? -2 : 2) + ((seed * 3) % 7) - 3, 35, 99),
+        des: AC_UTILS.clamp(p.ovr + (isDef ? 5 : -35) + ((seed * 4) % 7) - 3, 22, 99),
+        fis: AC_UTILS.clamp(p.ovr - 4 + ((seed * 5) % 9) - 4, 40, 99),
+        vel: AC_UTILS.clamp(p.ovr + (isAtk ? 5 : -3) + ((seed * 6) % 7) - 3, 38, 99)
+      };
+
+      const foot = seed % 3 === 0 ? 'Canhoto' : seed % 5 === 0 ? 'Ambidestro' : 'Destro';
+      const personalities = ['Determinado', 'Líder', 'Profissional', 'Ambicioso', 'Equilibrado'];
+      const personality = personalities[seed % personalities.length];
+      const stars = AC_UTILS.clamp(Math.round((p.ovr - 55) / 8), 1, 5);
+      const expireYear = 2027 + (seed % 4);
+
+      const barColor = (v) => v >= 85 ? 'bg-emerald-400' : v >= 70 ? 'bg-lime-400' : v >= 55 ? 'bg-amber-400' : 'bg-rose-500';
+      const txtColor = (v) => v >= 85 ? 'text-emerald-300' : v >= 70 ? 'text-lime-300' : v >= 55 ? 'text-amber-300' : 'text-rose-400';
+
+      const attrList = [
+        ['Finalização', 'FIN', attr.fin],
+        ['Técnica', 'TEC', attr.tec],
+        ['Passe', 'PAS', attr.pas],
+        ['Desarme', 'DES', attr.des],
+        ['Físico', 'FIS', attr.fis],
+        ['Velocidade', 'VEL', attr.vel]
+      ];
+
+      // Radar Hexagonal SVG
+      const cx = 100, cy = 96, maxR = 64;
+      const pts = attrList.map(([, , v], i) => {
+        const angle = (Math.PI / 3) * i - Math.PI / 2;
+        const r = (v / 100) * maxR;
+        return [cx + r * Math.cos(angle), cy + r * Math.sin(angle)];
+      });
+      const polyPts = pts.map(pt => pt.map(n => n.toFixed(1)).join(',')).join(' ');
+      const hex = (r) => Array.from({ length: 6 }, (_, i) => {
+        const a = (Math.PI / 3) * i - Math.PI / 2;
+        return `${(cx + r * Math.cos(a)).toFixed(1)},${(cy + r * Math.sin(a)).toFixed(1)}`;
+      }).join(' ');
+      const labels = attrList.map(([, abbr], i) => {
+        const a = (Math.PI / 3) * i - Math.PI / 2;
+        return `<text x="${(cx + (maxR + 18) * Math.cos(a)).toFixed(1)}" y="${(cy + (maxR + 16) * Math.sin(a) + 4).toFixed(1)}" text-anchor="middle" fill="#cbd5e1" font-family="Orbitron,sans-serif" font-size="9" font-weight="700">${abbr}</text>`;
+      }).join('');
+
+      const secondaryPos = p.pos === 'GOL' ? 'GOL' : p.pos === 'ATA' ? 'PE' : p.pos === 'PE' ? 'ATA' : p.pos === 'PD' ? 'MEI' : p.pos === 'ZAG' ? 'VOL' : 'MC';
+      const posCoords = {
+        GOL:[50,86], ZAG:[50,70], LE:[22,68], LD:[78,68], VOL:[50,56],
+        MC:[35,44], ME:[18,42], MD:[82,42], MEI:[50,34], PE:[22,22], PD:[78,22], ATA:[50,15]
+      };
+      const pc1 = posCoords[p.pos] || [50,50];
+      const pc2 = posCoords[secondaryPos] || [50,30];
+
+      const root = document.getElementById('modal-root');
+      root.classList.remove('hidden');
+      root.classList.add('flex');
+      root.innerHTML = `
+        <div class="panel-blue w-full max-w-md max-h-[90vh] overflow-y-auto rounded-2xl border border-cyan-400/50 shadow-2xl p-4 sm:p-5 space-y-4">
+          <div class="flex items-center justify-between border-b border-cyan-500/20 pb-2">
+            <span class="text-[10px] font-hud uppercase text-slate-300 tracking-wider">Prévia | Perfil do Jogador</span>
+            <button onclick="closeModal()" class="px-2 py-0.5 rounded-lg bg-slate-900 border border-cyan-500/30 text-xs text-slate-200 cursor-pointer">✕</button>
+          </div>
+
+          <div class="flex items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+              <div class="w-14 h-14 rounded-full bg-gradient-to-br from-cyan-400 to-blue-700 border-2 border-cyan-300/60 flex items-center justify-center font-hud text-lg font-black text-slate-950 shrink-0">${AC_UTILS.esc(p.name.slice(0,2).toUpperCase())}</div>
+              <div>
+                <h3 class="font-hud text-base font-black text-white leading-tight">${AC_UTILS.esc(p.name)}</h3>
+                <div class="text-[11px] text-slate-300 mt-0.5">${AC_UTILS.esc(g.club.name)} • ${AC_UTILS.esc(g.club.country || 'Mundo')}</div>
+                <div class="flex items-center gap-2 mt-1">
+                  <span class="px-2 py-0.5 rounded bg-rose-950/90 border border-rose-400/50 font-hud text-[9px] font-bold text-rose-200">${p.pos}</span>
+                  <span class="text-[11px] text-slate-300">${p.age} anos</span>
+                </div>
+              </div>
+            </div>
+            <div class="px-3 py-1.5 rounded-xl border border-dashed border-emerald-400/70 bg-emerald-950/40 text-center shrink-0">
+              <div class="font-hud text-xl font-black text-emerald-300 leading-none">${p.ovr}</div>
+              <div class="text-[8px] font-hud text-slate-300 mt-0.5">NÍVEL</div>
+            </div>
+          </div>
+
+          <div class="subpanel-blue rounded-xl p-3 space-y-2 text-xs">
+            <div class="font-hud text-[10px] uppercase text-cyan-300 font-bold mb-1">Informações</div>
+            <div class="flex justify-between"><span class="text-slate-400">Pé preferido</span><strong class="text-white">${foot}</strong></div>
+            <div class="flex justify-between"><span class="text-slate-400">Personalidade</span><span class="px-2 py-0.5 rounded bg-slate-800 text-slate-100 text-[10px]">${personality}</span></div>
+            <div class="flex justify-between"><span class="text-slate-400">Reputação</span><span class="text-amber-400">${'★'.repeat(stars)}${'☆'.repeat(5 - stars)}</span></div>
+            <div class="flex justify-between"><span class="text-slate-400">Valor</span><strong class="text-emerald-300 font-mono-num">${AC_UTILS.formatAC(p.value)}</strong></div>
+            <div class="flex justify-between"><span class="text-slate-400">Salário</span><strong class="text-white font-mono-num">${AC_UTILS.formatAC(p.salary)}/mês</strong></div>
+            <div class="flex justify-between"><span class="text-slate-400">Expira</span><strong class="text-white font-mono-num">30/06/${expireYear}</strong></div>
+          </div>
+
+          <div class="subpanel-blue rounded-xl p-3 space-y-2">
+            <div class="font-hud text-[10px] uppercase text-cyan-300 font-bold">Atributos</div>
+            ${attrList.map(([label, , v]) => `
+              <div class="flex items-center gap-2 text-[11px]">
+                <span class="w-20 text-slate-300 truncate">${label}</span>
+                <div class="flex-1 h-2 rounded-full bg-slate-800 overflow-hidden"><div class="h-full ${barColor(v)}" style="width:${v}%"></div></div>
+                <span class="w-10 text-right font-mono-num font-bold ${txtColor(v)}">${v}</span>
+              </div>
+            `).join('')}
+          </div>
+
+          <div class="subpanel-blue rounded-xl p-3 flex flex-col items-center">
+            <svg viewBox="0 0 200 192" class="w-48 h-44">
+              <polygon points="${hex(maxR)}" fill="#15803d" opacity="0.85"/>
+              <polygon points="${hex(maxR * 0.8)}" fill="#65a30d" opacity="0.9"/>
+              <polygon points="${hex(maxR * 0.6)}" fill="#eab308" opacity="0.9"/>
+              <polygon points="${hex(maxR * 0.4)}" fill="#f97316" opacity="0.9"/>
+              <polygon points="${hex(maxR * 0.2)}" fill="#dc2626" opacity="0.9"/>
+              <polygon points="${polyPts}" fill="rgba(255,255,255,0.18)" stroke="#ffffff" stroke-width="2" stroke-dasharray="4 3"/>
+              ${pts.map(([x, y]) => `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="3.2" fill="#ffffff"/>`).join('')}
+              ${labels}
+            </svg>
+          </div>
+
+          <div class="subpanel-blue rounded-xl p-3 flex items-center gap-4">
+            <div class="relative w-20 h-24 rounded-lg bg-emerald-700 border border-white/60 overflow-hidden shrink-0">
+              <div class="absolute inset-x-0 top-1/2 h-px bg-white/50"></div>
+              <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-6 h-6 rounded-full border border-white/50"></div>
+              <div style="left:${pc1[0]}%; top:${pc1[1]}%;" class="absolute -translate-x-1/2 -translate-y-1/2 w-3.5 h-3.5 rounded-full bg-amber-400 border border-white shadow"></div>
+              ${secondaryPos !== p.pos ? `<div style="left:${pc2[0]}%; top:${pc2[1]}%;" class="absolute -translate-x-1/2 -translate-y-1/2 w-3 h-3 rounded-full bg-emerald-400 border border-white/90 shadow"></div>` : ''}
+            </div>
+            <div class="space-y-2 text-xs flex-1">
+              <div class="font-hud text-[10px] uppercase text-cyan-300 font-bold">Posições</div>
+              <div class="flex items-center justify-between"><span class="px-2 py-0.5 rounded bg-rose-950/90 border border-rose-400/50 font-hud text-[9px] font-bold text-rose-200">${p.pos}</span><span class="font-mono-num font-bold text-emerald-300">100%</span></div>
+              ${secondaryPos !== p.pos ? `<div class="flex items-center justify-between"><span class="px-2 py-0.5 rounded bg-slate-800 border border-slate-500/40 font-hud text-[9px] font-bold text-slate-200">${secondaryPos}</span><span class="font-mono-num font-bold text-amber-300">72%</span></div>` : ''}
+            </div>
+          </div>
+
+          <button onclick="closeModal()" class="btn-cyan w-full py-2.5 rounded-xl font-hud text-xs font-extrabold uppercase cursor-pointer">Fechar Perfil</button>
+        </div>
+      `;
+    }
+<!-- ... existing code ... -->
+        } else if (activeTab === 'squad') {
+          const sortByPos = (a, b) => (POS_ORDER[a.pos] ?? 99) - (POS_ORDER[b.pos] ?? 99) || b.ovr - a.ovr;
+          const starters = [...g.squad.filter(p => p.starter)].sort(sortByPos);
+          const reserves = [...g.squad.filter(p => !p.starter)].sort(sortByPos);
+          const coords = AC_DB.FORMATIONS[g.formation] || AC_DB.FORMATIONS['4-3-3'];
+          const renderRow = (p) => `
+            <tr class="hover:bg-cyan-500/10 transition">
+              <td class="px-3 py-2">
+                <button onclick="openPlayerProfile('${p.id}')" class="font-bold text-white hover:text-cyan-300 text-left cursor-pointer">${AC_UTILS.esc(p.name)}</button>
+              </td>
+              <td class="px-2 py-2 text-center"><span class="px-2 py-0.5 rounded bg-slate-950 border border-cyan-500/35 font-hud text-[10px]">${p.pos}</span></td>
+              <td class="px-2 py-2 text-center font-mono-num">${p.age}</td>
+              <td class="px-2 py-2 text-center font-mono-num text-amber-300 font-black">${p.ovr}</td>
+              <td class="px-3 py-2 text-right font-mono-num text-emerald-300 hidden sm:table-cell">${AC_UTILS.formatAC(p.salary)}</td>
+              <td class="px-2 py-2 text-right">
+                <button onclick="toggleStarter('${p.id}')" class="px-2.5 py-1 rounded-lg font-hud text-[9px] font-bold uppercase cursor-pointer ${p.starter ? 'bg-amber-500/20 border border-amber-400/60 text-amber-300 hover:bg-amber-500/30' : 'bg-cyan-500/20 border border-cyan-400/60 text-cyan-200 hover:bg-cyan-500/30'}">${p.starter ? 'Reserva' : 'Titular'}</button>
+              </td>
+            </tr>`;
+
+          body = `
+            <div class="grid grid-cols-1 xl:grid-cols-12 gap-4">
+              <div class="xl:col-span-7 space-y-4">
+                <div class="panel-blue rounded-2xl overflow-hidden">
+                  <div class="px-4 py-2.5 border-b border-cyan-500/20 flex items-center justify-between">
+                    <span class="font-hud text-xs font-bold uppercase text-amber-300">Titulares (${starters.length}/11)</span>
+                    <span class="text-[10px] text-slate-400">Clique no nome para ver o perfil</span>
+                  </div>
+                  <div class="overflow-x-auto">
+                    <table class="w-full text-xs">
+                      <thead class="bg-slate-950/70 text-cyan-200 font-hud text-[10px]">
+                        <tr><th class="px-3 py-2 text-left">Jogador</th><th class="px-2 py-2 text-center">Pos</th><th class="px-2 py-2 text-center">Idade</th><th class="px-2 py-2 text-center">OVR</th><th class="px-3 py-2 text-right hidden sm:table-cell">Salário</th><th class="px-2 py-2 text-right">Status</th></tr>
+                      </thead>
+                      <tbody class="divide-y divide-cyan-500/15">${starters.map(renderRow).join('')}</tbody>
+                    </table>
+                  </div>
+                </div>
+
+                <div class="panel-blue rounded-2xl overflow-hidden">
+                  <div class="px-4 py-2.5 border-b border-cyan-500/20 font-hud text-xs font-bold uppercase text-cyan-300">Reservas (${reserves.length})</div>
+                  <div class="overflow-x-auto">
+                    <table class="w-full text-xs">
+                      <thead class="bg-slate-950/70 text-cyan-200 font-hud text-[10px]">
+                        <tr><th class="px-3 py-2 text-left">Jogador</th><th class="px-2 py-2 text-center">Pos</th><th class="px-2 py-2 text-center">Idade</th><th class="px-2 py-2 text-center">OVR</th><th class="px-3 py-2 text-right hidden sm:table-cell">Salário</th><th class="px-2 py-2 text-right">Status</th></tr>
+                      </thead>
+                      <tbody class="divide-y divide-cyan-500/15">${reserves.length ? reserves.map(renderRow).join('') : '<tr><td colspan="6" class="px-4 py-4 text-center text-slate-400">Nenhum jogador no banco de reservas.</td></tr>'}</tbody>
+                    </table>
+                  </div>
+                </div>
+              </div>
+
+              <div class="xl:col-span-5 panel-blue rounded-2xl p-4 space-y-3 h-fit">
+                <div class="flex items-center justify-between">
+                  <div class="font-hud text-xs font-bold uppercase text-cyan-300">Formação em Campo</div>
+                  <span class="px-2.5 py-0.5 rounded-full bg-slate-950 border border-amber-400/50 font-hud text-[10px] font-bold text-amber-300">${g.formation}</span>
+                </div>
+                <div class="pitch-horiz rounded-xl w-full h-[300px] sm:h-[340px] overflow-hidden">
+                  <div class="absolute inset-y-0 left-1/2 w-0.5 bg-white/60"></div>
+                  <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-20 h-20 rounded-full border-2 border-white/60"></div>
+                  <div class="absolute top-1/4 bottom-1/4 left-0 w-12 border-2 border-l-0 border-white/60"></div>
+                  <div class="absolute top-1/4 bottom-1/4 right-0 w-12 border-2 border-r-0 border-white/60"></div>
+                  ${coords.map((c, idx) => {
+                    const p = starters[idx];
+                    if (!p) return `<div style="left:${c[0]}%; top:${c[1]}%;" class="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center opacity-50"><div class="w-7 h-7 rounded-full bg-slate-800 border border-white/60 flex items-center justify-center font-hud text-[8px] text-white">${c[2]}</div></div>`;
+                    return `<button onclick="openPlayerProfile('${p.id}')" style="left:${c[0]}%; top:${c[1]}%;" class="absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center cursor-pointer group"><div class="w-8 h-8 rounded-full bg-amber-400 group-hover:scale-110 transition border-2 border-white shadow-lg flex items-center justify-center font-hud text-[9px] font-black text-slate-950">${c[2]}</div><div class="mt-0.5 px-1.5 py-0.5 rounded bg-slate-950/90 text-[9px] font-bold text-white whitespace-nowrap">${AC_UTILS.esc(p.name)}</div></button>`;
+                  }).join('')}
+                </div>
+                <div class="text-[11px] text-slate-400 text-center">Clique em qualquer jogador no campo ou na lista para abrir o perfil completo.</div>
+              </div>
+            </div>`;
+        } else if (activeTab === 'training') {
+<!-- ... existing code ... -->
